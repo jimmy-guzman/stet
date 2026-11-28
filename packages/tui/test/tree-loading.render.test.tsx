@@ -6,6 +6,7 @@ import { testRender } from "@opentui/solid";
 
 import { App } from "@/app";
 import type { GitModel } from "@/git/model";
+import { mergeChanged } from "@/git/model";
 import { state } from "@/state";
 
 import {
@@ -141,6 +142,41 @@ test("opens the root README when the first file listing arrives", async () => {
       current.includes("export const x = 1")
     );
     expect(state.selectedPath()).toBe("src/app.ts");
+  } finally {
+    renderer.destroy();
+  }
+});
+
+test("opens the first changed file when changes arrive before the first listing", async () => {
+  const repoRoot = createFixtureRepo("stet-loading-changed-first-", {
+    "README.md": "# Repository overview\n",
+    "src/app.ts": "export const x = 1\n",
+  });
+
+  seedLoading(await loadModel(repoRoot, allScope));
+
+  const { renderer, renderOnce, captureCharFrame } = await testRender(
+    () => <App />,
+    { height: 24, width: 100 }
+  );
+
+  try {
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    writeFileSync(path.join(repoRoot, "src/app.ts"), "export const x = 2\n");
+
+    const changed = await loadModel(repoRoot, allScope);
+
+    // Commit the changed-file refresh before releasing the first file listing.
+    state.setGitModel((previous) => mergeChanged(previous, changed));
+    state.setRepoRoot(repoRoot);
+    await settleUntil("first file listing", () => !state.repoFilesLoading());
+    expect(state.selectedPath()).toBe("src/app.ts");
+
+    await settleUntil("changed-file preview", (frame) =>
+      frame.includes("export const x = 2")
+    );
+    expect(state.focusedTreeRow()?.node.path).toBe("src/app.ts");
   } finally {
     renderer.destroy();
   }

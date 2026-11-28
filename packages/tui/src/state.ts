@@ -3639,12 +3639,19 @@ const createState = () => {
                     setGitModel({ ...prev, ...next });
 
                     if (
-                      prev.repoFilesKey === "" &&
-                      selectedPath() === undefined &&
-                      treeFiles().has("README.md")
+                      prev.repoFilesKey !== "" ||
+                      selectedPath() !== undefined
                     ) {
-                      treeTopology().reveal("README.md");
-                      seedNav("README.md", { preserveView: true });
+                      return;
+                    }
+
+                    const path =
+                      prev.changed[0]?.path ??
+                      treeFiles().get("README.md")?.path;
+
+                    if (path !== undefined) {
+                      treeTopology().reveal(path);
+                      seedNav(path, { preserveView: true });
                     }
                   });
                 })

@@ -2022,11 +2022,7 @@ const createState = () => {
 
   // Drive the live signals to a Location and enqueue its restore. The fullContent
   // Set is additive (a path stays un-truncated globally); back never re-truncates.
-  // Any navigation reveals the file view. Keyed here rather than on a
-  // SelectedPath *change*, so a jump landing on the already-selected file still
-  // Closes the search view instead of being consumed invisibly behind it.
-  const goToLocation = (location: Location) => {
-    closeSearch();
+  const restoreLocation = (location: Location) => {
     clearSelection();
     setSelectedPath(location.path);
     setFileView(location.fileView);
@@ -2046,6 +2042,12 @@ const createState = () => {
       path: location.path,
       viewport: location.viewport,
     });
+  };
+
+  // A jump to the current file still needs to reveal it from search.
+  const goToLocation = (location: Location) => {
+    closeSearch();
+    restoreLocation(location);
   };
 
   const navigateTo = (
@@ -2131,7 +2133,7 @@ const createState = () => {
   };
 
   // Startup and worktree switches start a fresh history within the caller's batch.
-  const seedNav = (path: string | undefined) => {
+  const seedNav = (path: string | undefined, { preserveView = false } = {}) => {
     if (path === undefined) {
       setNavState(initialNav(undefined));
       setSelectedPath(undefined);
@@ -2151,7 +2153,12 @@ const createState = () => {
     };
 
     setNavState(initialNav(location));
-    goToLocation(location);
+
+    if (!preserveView) {
+      closeSearch();
+    }
+
+    restoreLocation(location);
   };
 
   // --- actions ---
@@ -3429,12 +3436,8 @@ const createState = () => {
             : expandAncestorsForPath(expanded, selected)
         );
         setFullContentPaths(new Set<string>());
-        seedNav(selected);
+        seedNav(selected, { preserveView: true });
         setActivityLog(emptyActivityLog);
-        // The new worktree starts at the tree, but only when the tree is on screen. This has to
-        // Stay after `seedNav`, which can route through `closeSearch`: reads inside a batch see
-        // Earlier writes, so `viewerFocus` needs the settled `mainView`, and `seedNav(undefined)`
-        // Returns early without closing the search view, so both branches depend on the order.
         setFocusedPane(sidebarOpen() ? "tree" : viewerFocus());
         // The header now names the worktree we landed in, so a success line here would only
         // Repeat it, and would still be sitting there long after it stopped being news.
@@ -3618,18 +3621,36 @@ const createState = () => {
 
             const refreshRepoFiles = Git.use((git) => git.repoFiles(root)).pipe(
               Effect.tap((next) =>
-                Effect.sync(() =>
-                  setGitModel((prev) =>
-                    prev.repoRoot === root &&
-                    prev.repoFilesKey !== next.repoFilesKey
-                      ? {
-                          ...prev,
-                          repoFiles: next.repoFiles,
-                          repoFilesKey: next.repoFilesKey,
-                        }
-                      : prev
-                  )
-                )
+                Effect.sync(() => {
+                  batch(() => {
+                    const prev = gitModel();
+
+                    if (
+                      prev.repoRoot !== root ||
+                      prev.repoFilesKey === next.repoFilesKey
+                    ) {
+                      return;
+                    }
+
+                    setGitModel({ ...prev, ...next });
+
+                    if (
+                      prev.repoFilesKey !== "" ||
+                      selectedPath() !== undefined
+                    ) {
+                      return;
+                    }
+
+                    const path =
+                      prev.changed[0]?.path ??
+                      treeFiles().get("README.md")?.path;
+
+                    if (path !== undefined) {
+                      treeTopology().reveal(path);
+                      seedNav(path, { preserveView: true });
+                    }
+                  });
+                })
               ),
               Effect.ignore
             );

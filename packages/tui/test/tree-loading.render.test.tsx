@@ -6,6 +6,7 @@ import { testRender } from "@opentui/solid";
 
 import { App } from "@/app";
 import type { GitModel } from "@/git/model";
+import { mergeChanged } from "@/git/model";
 import { state } from "@/state";
 
 import {
@@ -104,6 +105,149 @@ test("fills the tree from the top once repoFiles loads", async () => {
     const sidebar = sidebarOf(frame);
     expect(sidebar).toContain("app.ts");
     expect(sidebar).not.toContain("no files");
+  } finally {
+    renderer.destroy();
+  }
+});
+
+test("opens the root README when the first file listing arrives", async () => {
+  const repoRoot = createFixtureRepo("stet-loading-readme-", {
+    "README.md": "# Repository overview\n",
+    "src/app.ts": "export const x = 1\n",
+  });
+
+  seedLoading(await loadModel(repoRoot, allScope));
+
+  const { renderer, renderOnce, captureCharFrame } = await testRender(
+    () => <App />,
+    { height: 24, width: 100 }
+  );
+
+  try {
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    state.setRepoRoot(repoRoot);
+
+    const frame = await settleUntil("README preview", (current) =>
+      current.includes("Repository overview")
+    );
+
+    expect(sidebarOf(frame)).toContain("README.md");
+    expect(state.selectedPath()).toBe("README.md");
+    expect(state.focusedTreeRow()?.node.path).toBe("README.md");
+    expect(state.focusedPane()).toBe("tree");
+
+    state.selectFile("src/app.ts");
+    await settleUntil("selected file", (current) =>
+      current.includes("export const x = 1")
+    );
+    expect(state.selectedPath()).toBe("src/app.ts");
+  } finally {
+    renderer.destroy();
+  }
+});
+
+test("opens the first changed file when changes arrive before the first listing", async () => {
+  const repoRoot = createFixtureRepo("stet-loading-changed-first-", {
+    "README.md": "# Repository overview\n",
+    "src/app.ts": "export const x = 1\n",
+  });
+
+  seedLoading(await loadModel(repoRoot, allScope));
+
+  const { renderer, renderOnce, captureCharFrame } = await testRender(
+    () => <App />,
+    { height: 24, width: 100 }
+  );
+
+  try {
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    writeFileSync(path.join(repoRoot, "src/app.ts"), "export const x = 2\n");
+
+    const changed = await loadModel(repoRoot, allScope);
+
+    // Commit the changed-file refresh before releasing the first file listing.
+    state.setGitModel((previous) => mergeChanged(previous, changed));
+    state.setRepoRoot(repoRoot);
+    await settleUntil("first file listing", () => !state.repoFilesLoading());
+    expect(state.selectedPath()).toBe("src/app.ts");
+
+    await settleUntil("changed-file preview", (frame) =>
+      frame.includes("export const x = 2")
+    );
+    expect(state.focusedTreeRow()?.node.path).toBe("src/app.ts");
+  } finally {
+    renderer.destroy();
+  }
+});
+
+test.each([
+  { name: "no root README", readme: "docs/README.md", selected: undefined },
+  {
+    name: "an existing selection",
+    readme: "README.md",
+    selected: "src/app.ts",
+  },
+])(
+  "preserves the viewer with $name when files arrive",
+  async ({ readme, selected }) => {
+    const repoRoot = createFixtureRepo("stet-loading-selection-", {
+      [readme]: "# Repository overview\n",
+      "src/app.ts": "export const x = 1\n",
+    });
+
+    seedLoading(await loadModel(repoRoot, allScope));
+
+    const { renderer, renderOnce, captureCharFrame } = await testRender(
+      () => <App />,
+      { height: 24, width: 100 }
+    );
+
+    try {
+      const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+      if (selected !== undefined) {
+        state.selectFile(selected);
+      }
+
+      state.setRepoRoot(repoRoot);
+      await settleUntil("full file listing", () => !state.repoFilesLoading());
+      expect(state.selectedPath()).toBe(selected);
+    } finally {
+      renderer.destroy();
+    }
+  }
+);
+
+test("keeps the viewer empty when a README is added after the first listing", async () => {
+  const repoRoot = createFixtureRepo("stet-loading-late-readme-", {
+    "src/app.ts": "export const x = 1\n",
+  });
+
+  seedLoading(await loadModel(repoRoot, allScope));
+
+  const { renderer, renderOnce, captureCharFrame } = await testRender(
+    () => <App />,
+    { height: 24, width: 100 }
+  );
+
+  try {
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    state.setRepoRoot(repoRoot);
+    await settleUntil("initial file listing", () => !state.repoFilesLoading());
+    expect(state.selectedPath()).toBeUndefined();
+
+    writeFileSync(path.join(repoRoot, "README.md"), "# Added after launch\n");
+
+    const refreshed = await settleUntil(
+      "README in the refreshed file listing",
+      () => state.gitModel().repoFiles.some((file) => file.path === "README.md")
+    );
+
+    expect(refreshed).toContain("nothing to inspect");
+    expect(state.selectedPath()).toBeUndefined();
   } finally {
     renderer.destroy();
   }

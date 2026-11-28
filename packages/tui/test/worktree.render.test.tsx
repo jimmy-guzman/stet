@@ -16,6 +16,85 @@ import {
 } from "./helpers";
 
 describe("worktree picker", () => {
+  test.each([
+    {
+      edit: undefined,
+      name: "clean",
+      preview: "Worktree overview",
+      selected: "README.md",
+    },
+    {
+      edit: "export const x = 2\n",
+      name: "changed",
+      preview: "export const x = 2",
+      selected: "src/app.ts",
+    },
+  ])(
+    "preserves project search when switching to a $name worktree",
+    async ({ edit, preview, selected }) => {
+      const repoRoot = createFixtureRepo("stet-worktree-search-", {
+        "README.md": "# Worktree overview\n",
+        "src/app.ts": "export const x = 1\n",
+      });
+
+      const linkedRoot = path.join(repoRoot, ".wt");
+      const scope = { kind: "all", ref: "HEAD" } as const;
+
+      runGit(repoRoot, ["worktree", "add", "-b", "other-branch", linkedRoot]);
+
+      if (edit !== undefined) {
+        writeFileSync(path.join(linkedRoot, "src/app.ts"), edit);
+      }
+
+      seedState(await loadModel(repoRoot, scope), scope);
+      state.selectFile("src/app.ts");
+
+      const { renderer, renderOnce, captureCharFrame, mockInput, mockMouse } =
+        await testRender(() => <App />, { height: 30, width: 120 });
+
+      const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+      try {
+        await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+        mockInput.pressKey("f", { ctrl: true });
+
+        const search = await settleUntil("project search", (frame) =>
+          frame.includes("search…")
+        );
+
+        const header = search.split("\n")[0] ?? "";
+        const repoColumn = header.indexOf("stet-worktree-search-");
+        expect(repoColumn).toBeGreaterThanOrEqual(0);
+
+        await mockMouse.click(Bun.stringWidth(header.slice(0, repoColumn)), 0);
+        await settleUntil("worktree picker", (frame) =>
+          frame.includes("other-branch")
+        );
+        await mockInput.typeText("other-branch");
+        await settleUntil(
+          "one worktree match",
+          () => state.worktreeComboboxResults()?.length === 1
+        );
+        mockInput.pressEnter();
+
+        const switched = await settleUntil(
+          "linked worktree file listing",
+          () => state.repoRoot() === linkedRoot && !state.repoFilesLoading()
+        );
+
+        expect(switched).toContain("search…");
+        expect(state.mainView()).toBe("search");
+        expect(state.focusedPane()).toBe("tree");
+
+        mockInput.pressEscape();
+        await settleUntil("file preview", (frame) => frame.includes(preview));
+        expect(state.selectedPath()).toBe(selected);
+      } finally {
+        renderer.destroy();
+      }
+    }
+  );
+
   test("opens with w, escape keeps the current worktree, enter switches the whole app", async () => {
     const repoRoot = createFixtureRepo("stet-worktree-", {
       "README.md": "# Fixture\n",

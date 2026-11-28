@@ -44,6 +44,8 @@ brew install jimmy-guzman/tap/stet
 
 Run `stet` inside any git repository; `stet upgrade` updates it in place.
 
+Stet opens the first changed file in the current scope. If the scope has no changes, stet opens the repo's root `README.md` when available.
+
 ## Documentation
 
 Full documentation lives at **[stet.jimmy.codes](https://stet.jimmy.codes)**:

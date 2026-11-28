@@ -3436,12 +3436,8 @@ const createState = () => {
             : expandAncestorsForPath(expanded, selected)
         );
         setFullContentPaths(new Set<string>());
-        seedNav(selected);
+        seedNav(selected, { preserveView: true });
         setActivityLog(emptyActivityLog);
-        // The new worktree starts at the tree, but only when the tree is on screen. This has to
-        // Stay after `seedNav`, which can route through `closeSearch`: reads inside a batch see
-        // Earlier writes, so `viewerFocus` needs the settled `mainView`, and `seedNav(undefined)`
-        // Returns early without closing the search view, so both branches depend on the order.
         setFocusedPane(sidebarOpen() ? "tree" : viewerFocus());
         // The header now names the worktree we landed in, so a success line here would only
         // Repeat it, and would still be sitting there long after it stopped being news.

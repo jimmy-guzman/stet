@@ -19,7 +19,7 @@ const launch = async (
     {
       cwd,
       env,
-      timeout: 12_000,
+      timeout: 20_000,
       killSignal: "SIGKILL",
       stdout: "pipe",
       stderr: "pipe",
@@ -51,12 +51,21 @@ const launch = async (
       const readiness = await Promise.race([
         ready.promise,
         child.exited,
-        Bun.sleep(5000),
+        Bun.sleep(10_000),
       ]);
 
       if (readiness !== "ready") {
+        if (readiness === undefined) {
+          child.kill("SIGKILL");
+        }
+
+        const detail =
+          readiness === undefined
+            ? "reached the startup deadline"
+            : `exited with ${readiness}`;
+
         throw new Error(
-          `stet did not render "${live.ready}" before the startup deadline`
+          `stet ${detail} before rendering "${live.ready}" with PATH=${env.PATH}\n${await stderr}`
         );
       }
 
@@ -79,6 +88,19 @@ const launch = async (
   } finally {
     child.kill("SIGKILL");
   }
+};
+
+const expectStartupError = async (
+  cwd: string,
+  env: Record<string, string | undefined>,
+  args: string[],
+  message: string
+) => {
+  const result = await launch(cwd, env, args);
+
+  expect(result.code).toBe(1);
+  expect(result.err).toContain(message);
+  expect(result.out).not.toContain("\u001B[?1049h");
 };
 
 test("CLI opens plain folders quietly and reports explicitly requested Git errors", async () => {
@@ -126,25 +148,17 @@ test("CLI opens plain folders quietly and reports explicitly requested Git error
       STET_TEST_GIT: Bun.which("git") ?? "",
     };
 
-    const [
-      folder,
-      missing,
-      explicitRef,
-      staged,
-      unstaged,
-      missingRef,
-      bareResult,
-      dotGit,
-    ] = await Promise.all([
-      launch(plain, probe, [], { ready: "notes.txt", dwell: 5200 }),
-      launch(plain, noGit, [], { ready: "notes.txt", dwell: 200 }),
-      launch(plain, env, ["HEAD"]),
-      launch(plain, env, ["--staged"]),
-      launch(plain, env, ["--unstaged"]),
-      launch(plain, noGit, ["HEAD"]),
-      launch(bare, env, []),
-      launch(path.join(checkout, ".git"), env, []),
-    ]);
+    // Run the subprocesses in sequence so they do not compete to load the CLI
+    // from source on CI runners.
+    const folder = await launch(plain, probe, [], {
+      ready: "notes.txt",
+      dwell: 5200,
+    });
+
+    const missing = await launch(plain, noGit, [], {
+      ready: "notes.txt",
+      dwell: 200,
+    });
 
     for (const opened of [folder, missing]) {
       expect(opened.out).toContain("plain");
@@ -161,35 +175,34 @@ test("CLI opens plain folders quietly and reports explicitly requested Git error
       "rev-parse --is-bare-repository",
     ]);
 
-    for (const failure of [explicitRef, staged, unstaged]) {
-      expect(failure.err).toContain("not a git repository");
-    }
-
-    expect(missingRef.err).toContain("git is not installed");
-    expect(bareResult.err).toContain("no git working tree");
-    expect(dotGit.err).toContain("no git working tree");
-
     await writeFile(
       path.join(bin, "git"),
       '#!/bin/sh\nprintf "fatal: detected dubious ownership\\n" >&2\nexit 128\n'
     );
-    const unexpected = await launch(plain, probe, []);
 
-    expect(unexpected.err).toContain("fatal: detected dubious ownership");
-
-    for (const failure of [
-      explicitRef,
-      staged,
-      unstaged,
-      missingRef,
-      bareResult,
-      dotGit,
-      unexpected,
-    ]) {
-      expect(failure.code).toBe(1);
-      expect(failure.out).not.toContain("\u001B[?1049h");
-    }
+    await expectStartupError(plain, env, ["HEAD"], "not a git repository");
+    await expectStartupError(plain, env, ["--staged"], "not a git repository");
+    await expectStartupError(
+      plain,
+      env,
+      ["--unstaged"],
+      "not a git repository"
+    );
+    await expectStartupError(plain, noGit, ["HEAD"], "git is not installed");
+    await expectStartupError(bare, env, [], "no git working tree");
+    await expectStartupError(
+      path.join(checkout, ".git"),
+      env,
+      [],
+      "no git working tree"
+    );
+    await expectStartupError(
+      plain,
+      probe,
+      [],
+      "fatal: detected dubious ownership"
+    );
   } finally {
     await rm(scratch, { force: true, recursive: true });
   }
-}, 25_000);
+}, 60_000);

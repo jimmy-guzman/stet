@@ -108,7 +108,7 @@ stet --ide    "code {repo} --goto {file}:{line}" # GUI/IDE for the o key
 
 The tree opens beside the file viewer. In a Git repository, changed files open as diffs.
 
-With no ref or staging flag, stet opens the current directory in folder mode when Git is unavailable or finds no repository. See [Search and navigation](/docs/guides/search-and-navigation) for browsing and search. If you initialize Git while stet is open, restart it for Git features.
+With no ref or staging flag, stet opens the current directory for browsing when Git is unavailable or finds no repository. See [Search and navigation](/docs/guides/search-and-navigation) for browsing and search. If you initialize Git while stet is open, restart it for Git features.
 
 A new repository with no commits has no `HEAD` to compare against. In that case, stet compares against the empty tree. Staged files show as added, and untracked files show as untracked, as usual. Until the first commit, the scope (what the diff compares) shows `uncommitted vs no commits yet`. After the first commit, stet compares against `HEAD`, as in any other repository.
 

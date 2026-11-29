@@ -203,7 +203,7 @@ try {
 
               return !options.requiresGit &&
                 (failure === "not-a-repo" || failure === "missing-git")
-                ? Effect.succeed({ kind: "folder", failure } as const)
+                ? Effect.succeed({ kind: "folder" } as const)
                 : Effect.fail(error);
             },
             onSuccess: (repo) =>
@@ -356,13 +356,10 @@ try {
       state.setGitModel((model) => ({ ...model, repoRoot: cwd }));
       state.setRepoRoot(cwd);
 
-      const notice =
-        context.failure === "missing-git"
-          ? "Git is unavailable. Browsing this folder."
-          : issues[0];
+      const [issue] = issues;
 
-      if (notice !== undefined) {
-        state.notify(notice);
+      if (issue !== undefined) {
+        state.notify(issue);
       }
     });
   } else {

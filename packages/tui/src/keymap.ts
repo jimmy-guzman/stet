@@ -868,7 +868,7 @@ const handleFileView: KeyStep = (ctx) => {
   }
 
   if (ctx.pressed("toggle-view") && state.folderMode()) {
-    state.notifyGitUnavailable();
+    state.notify("Diffs need a Git working tree");
 
     return true;
   }

@@ -81,7 +81,7 @@ const launch = async (
   }
 };
 
-test("CLI chooses folder mode only for implicit launches with missing or absent Git", async () => {
+test("CLI opens plain folders quietly and reports explicitly requested Git errors", async () => {
   const scratch = await mkdtemp(path.join(tmpdir(), "stet-folder-cli-"));
 
   try {
@@ -137,7 +137,7 @@ test("CLI chooses folder mode only for implicit launches with missing or absent 
       dotGit,
     ] = await Promise.all([
       launch(plain, probe, [], { ready: "notes.txt", dwell: 5200 }),
-      launch(plain, noGit, [], { ready: "Git is unavailable" }),
+      launch(plain, noGit, [], { ready: "notes.txt", dwell: 200 }),
       launch(plain, env, ["HEAD"]),
       launch(plain, env, ["--staged"]),
       launch(plain, env, ["--unstaged"]),
@@ -146,15 +146,20 @@ test("CLI chooses folder mode only for implicit launches with missing or absent 
       launch(path.join(checkout, ".git"), env, []),
     ]);
 
-    expect(folder.out).toContain("Folder mode");
-    expect(folder.out).toContain("notes.txt");
+    for (const opened of [folder, missing]) {
+      expect(opened.out).toContain("plain");
+      expect(opened.out).toContain("notes.txt");
+      expect(opened.out).not.toContain("Folder mode");
+      expect(opened.out).not.toContain("Git is unavailable");
+      expect(opened.err).toBe("");
+    }
+
     const invocations = await readFile(trace, "utf-8");
 
     expect(invocations.trim().split("\n")).toEqual([
       "rev-parse --path-format=absolute --show-toplevel --git-common-dir --show-object-format",
       "rev-parse --is-bare-repository",
     ]);
-    expect(missing.out).toContain("Git is unavailable");
 
     for (const failure of [explicitRef, staged, unstaged]) {
       expect(failure.err).toContain("not a git repository");

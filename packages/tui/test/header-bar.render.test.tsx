@@ -5,6 +5,7 @@ import path from "node:path";
 import { testRender } from "@opentui/solid";
 
 import { App } from "@/app";
+import { state } from "@/state";
 
 import {
   createFixtureRepo,
@@ -45,3 +46,37 @@ test("a repo name wider than the header truncates and keeps the changed count", 
     renderer.destroy();
   }
 }, 20_000);
+
+test("a long folder name uses the narrow header without a mode label", async () => {
+  const name = "long-folder-name-".repeat(3);
+
+  state.setFolderMode(true);
+  state.setGitModel((model) => ({
+    ...model,
+    repoRoot: path.join("/folders", name),
+  }));
+
+  const width = 32;
+
+  const { renderer, renderOnce, captureCharFrame } = await testRender(
+    () => <App />,
+    { height: 24, width }
+  );
+
+  try {
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+    const visibleName = `${name.slice(0, width - 5)}…`;
+
+    const frame = await settleUntil("truncated folder name", (text) =>
+      text.startsWith(`─ ${visibleName}`)
+    );
+
+    const [header = ""] = frame.split("\n");
+
+    expect(header).not.toContain("Folder mode");
+    expect(header).not.toContain("changed");
+    expect(Bun.stringWidth(header)).toBe(width);
+  } finally {
+    renderer.destroy();
+  }
+});

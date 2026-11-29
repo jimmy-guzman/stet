@@ -1427,10 +1427,6 @@ const createState = () => {
     });
   };
 
-  const notifyGitUnavailable = () => {
-    notify("Git features are unavailable in folder mode");
-  };
-
   const toggleSearchRegex = () => {
     if (folderMode()) {
       notify("Folder search uses literal text");
@@ -1449,7 +1445,7 @@ const createState = () => {
 
   const toggleSearchScope = () => {
     if (folderMode()) {
-      notifyGitUnavailable();
+      notify("Searching changed files needs a Git working tree");
 
       return;
     }
@@ -3052,7 +3048,7 @@ const createState = () => {
 
   const openWorktreePicker = () => {
     if (folderMode()) {
-      notifyGitUnavailable();
+      notify("Switching worktrees needs a Git working tree");
 
       return;
     }
@@ -4066,7 +4062,7 @@ const createState = () => {
   // `indexOf` is a benign -1).
   const openScopeMenu = () => {
     if (folderMode()) {
-      notifyGitUnavailable();
+      notify("Diff scopes need a Git working tree");
 
       return;
     }
@@ -4099,7 +4095,7 @@ const createState = () => {
 
   const toggleChangesOnly = () => {
     if (folderMode()) {
-      notifyGitUnavailable();
+      notify("Filtering changed files needs a Git working tree");
 
       return;
     }
@@ -4111,7 +4107,7 @@ const createState = () => {
 
   const openLatestFile = () => {
     if (folderMode()) {
-      notifyGitUnavailable();
+      notify("Recent changes need a Git working tree");
 
       return;
     }
@@ -4253,7 +4249,6 @@ const createState = () => {
     navState,
     navigableLines,
     notify,
-    notifyGitUnavailable,
     now,
     openCommandMenu,
     openExternally,

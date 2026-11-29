@@ -76,6 +76,8 @@ Refresh the tree, diff, and file content while the user watches. A debounced fil
 
 ## Folder mode
 
+The header shows the folder name. Launches open quietly when Git is missing or the current directory has no repository. Git-only shortcuts explain the requirement when invoked.
+
 The filesystem scan supplies the tree and fuzzy filename picker after first paint. It lists regular files and symlinks, skips `.git` entries and special files, and visits readable directories without following directory symlinks. A debounced filesystem watcher and a safety poll refresh the snapshot. File revisions invalidate the open file and search only when their inputs change. Reads open each path segment relative to an open directory descriptor without following symlinks. The same refresh queues updated text results after the current search settles. New queries cancel older ones.
 
 The viewer uses the local file path. Folder search uses literal smart-case matching over regular text files up to 1 MB, with the case toggle and the existing result cap. Only the query and results take focus in the search pane. Git actions and background reads are unavailable. Folder mode lasts until exit.

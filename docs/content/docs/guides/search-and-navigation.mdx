@@ -15,7 +15,7 @@ To open any file without the tree, press `ctrl-p`. It opens a fuzzy search over 
 
 ![The go-to-file overlay fuzzy-matching paths across the repo](/screenshots/go-to-file.png)
 
-In folder mode, the tree and `ctrl-p` list files under the directory where you started stet. Both skip `.git` entries.
+When you open a plain folder, the tree and `ctrl-p` list files under that folder. Both skip `.git` entries.
 
 ## Find in the viewer
 
@@ -27,7 +27,7 @@ Press `/` to search in the open file. `n` and `N` move to the next and previous 
 
 Press `ctrl-f` to search file contents. Results are grouped by file, with highlighted lines around each match. Press `ctrl-x` to toggle case sensitivity.
 
-In folder mode, search matches literal text and skips symlinks, binary files, and files larger than 1 MB.
+When you browse a plain folder, search matches literal text and skips symlinks, binary files, and files larger than 1 MB.
 
 Git sessions offer these additional controls. A glob is a path pattern with wildcards, such as `*.ts`.
 

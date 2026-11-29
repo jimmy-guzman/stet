@@ -179,8 +179,6 @@ const openScopeMenu = () => {
   state.openScopeMenu();
 };
 
-const FOLDER_LABEL = "Folder mode";
-
 export const HeaderBar = () => (
   <box
     height={1}
@@ -192,21 +190,14 @@ export const HeaderBar = () => (
     <Show
       when={!state.folderMode()}
       fallback={
-        <>
-          <Island>
-            <text selectable={false} fg={theme.colors.text.secondary}>
-              {truncate(
-                worktreeFolder() || state.repoRoot(),
-                Math.max(1, available() - Bun.stringWidth(FOLDER_LABEL))
-              )}
-            </text>
-          </Island>
-          <Island>
-            <text selectable={false} fg={theme.colors.text.muted}>
-              {FOLDER_LABEL}
-            </text>
-          </Island>
-        </>
+        <Island>
+          <text selectable={false} fg={theme.colors.text.secondary}>
+            {truncate(
+              worktreeFolder() || state.repoRoot(),
+              state.terminalWidth() - BAR_EDGE * 2 - ISLAND_PAD * 2
+            )}
+          </text>
+        </Island>
       }
     >
       <Island>

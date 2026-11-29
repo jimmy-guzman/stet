@@ -67,15 +67,16 @@ test("folder mode browses, follows live edits, and opens a literal search match"
     const empty = await settleUntil(
       "empty folder",
       (frame) =>
-        frame.includes("Folder mode") &&
+        frame.includes(path.basename(root)) &&
         frame.includes("this folder has no files yet")
     );
 
     expect(empty).not.toContain("this repository has no files yet");
+    expect(empty).not.toContain("Folder mode");
 
     mockInput.pressKey("v");
     await settleUntil("empty Git shortcut notice", (frame) =>
-      frame.includes("Git features are unavailable")
+      frame.includes("Diffs need a Git working tree")
     );
 
     mockInput.pressKey("?");
@@ -140,7 +141,7 @@ test("folder mode browses, follows live edits, and opens a literal search match"
     mockInput.pressKey("s");
     expect(state.scopeMenuOpen()).toBe(false);
     await settleUntil("Git shortcut notice", (frame) =>
-      frame.includes("Git features are unavailable")
+      frame.includes("Diff scopes need a Git working tree")
     );
 
     await rename(path.join(root, "notes.txt"), path.join(root, "renamed.txt"));

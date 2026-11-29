@@ -1,5 +1,7 @@
 import { Layer, ManagedRuntime } from "effect";
 
+import { FolderLive } from "@/folder/service";
+
 import { ClipboardLive } from "./clipboard/service";
 import { ConfigLive } from "./config/service";
 import { DiffEngineLive } from "./diff/engine";
@@ -16,6 +18,7 @@ const AppLayer = Layer.mergeAll(
   DiffEngineLive,
   EditorLive,
   FileLive,
+  FolderLive,
   ClipboardLive,
   // The `ctrl-s` settings write; startup still loads config on its own
   // Short-lived runtime in main.tsx, before this one first runs.

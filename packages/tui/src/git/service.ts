@@ -428,12 +428,14 @@ export const GitLive = Layer.effect(
       repoContext: (cwd) =>
         process.run(repoContextArgs(), cwd).pipe(
           Effect.catchTag("CommandError", (commandError) =>
-            // Otherwise git's stderr is translated, so the bare-vs-absent question is asked with a
-            // Second command whose exit code answers it in every locale.
+            // Fix only the probe locale. Unexpected failures still surface the original diagnostic.
             (isMissingGit(commandError)
               ? Effect.succeed("missing-git" as const)
               : process
-                  .run(bareCheckArgs(), cwd, { allowedExitCodes: [0, 128] })
+                  .run(bareCheckArgs(), cwd, {
+                    allowedExitCodes: [0, 128],
+                    env: { LC_ALL: "C" },
+                  })
                   .pipe(
                     Effect.map(classifyRepoFailure),
                     Effect.orElseSucceed(() => "other" as const)
@@ -447,6 +449,7 @@ export const GitLive = Layer.effect(
                       cwd,
                       commandError.stderr
                     ),
+                    repoFailure: failure,
                   })
                 )
               )

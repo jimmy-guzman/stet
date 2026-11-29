@@ -179,6 +179,8 @@ const openScopeMenu = () => {
   state.openScopeMenu();
 };
 
+const FOLDER_LABEL = "Folder mode";
+
 export const HeaderBar = () => (
   <box
     height={1}
@@ -187,25 +189,46 @@ export const HeaderBar = () => (
     paddingLeft={BAR_EDGE}
     paddingRight={BAR_EDGE}
   >
-    <Island>
-      <Show when={isCommit()} fallback={<Identity />}>
-        {/* The subject names the commit scope, so it opens the scope picker as `s` does. */}
-        <ActionText label={commitSubject()} onPress={openScopeMenu} />
-      </Show>
-    </Island>
-    <Island>
-      <Show when={!isCommit()}>
-        <ActionText label={scopeText()} onPress={openScopeMenu} />
-        <text selectable={false} fg={theme.colors.border.unfocused}>
-          {BAR_SEP}
-        </text>
-      </Show>
-      <ActionText
-        label={tail()}
-        onPress={() => {
-          state.toggleChangesOnly();
-        }}
-      />
-    </Island>
+    <Show
+      when={!state.folderMode()}
+      fallback={
+        <>
+          <Island>
+            <text selectable={false} fg={theme.colors.text.secondary}>
+              {truncate(
+                worktreeFolder() || state.repoRoot(),
+                Math.max(1, available() - Bun.stringWidth(FOLDER_LABEL))
+              )}
+            </text>
+          </Island>
+          <Island>
+            <text selectable={false} fg={theme.colors.text.muted}>
+              {FOLDER_LABEL}
+            </text>
+          </Island>
+        </>
+      }
+    >
+      <Island>
+        <Show when={isCommit()} fallback={<Identity />}>
+          {/* The subject names the commit scope, so it opens the scope picker as `s` does. */}
+          <ActionText label={commitSubject()} onPress={openScopeMenu} />
+        </Show>
+      </Island>
+      <Island>
+        <Show when={!isCommit()}>
+          <ActionText label={scopeText()} onPress={openScopeMenu} />
+          <text selectable={false} fg={theme.colors.border.unfocused}>
+            {BAR_SEP}
+          </text>
+        </Show>
+        <ActionText
+          label={tail()}
+          onPress={() => {
+            state.toggleChangesOnly();
+          }}
+        />
+      </Island>
+    </Show>
   </box>
 );

@@ -38,6 +38,7 @@ export interface CliOptions {
   /** Long line handling: `scroll` (default) or `wrap`. */
   overflow: "scroll" | "wrap";
   scope: DiffScope;
+  requiresGit: boolean;
   version: boolean;
 }
 
@@ -116,6 +117,7 @@ export const parseCliArgs = (args: string[]): CliOptions => {
     icons: values["no-icons"] !== true,
     ide: requireNonEmptyValue("--ide", values.ide),
     overflow: values.wrap === true ? "wrap" : "scroll",
+    requiresGit: staged || unstaged || positionals.length > 0,
     scope: {
       kind,
       ref: requireNonEmptyValue("<ref>", positionals[0]) ?? "HEAD",
@@ -279,6 +281,8 @@ Options:
 
 Keys:
 ${keyBindingsHelp()}
+
+Outside a Git repository, stet browses and searches the current folder.
 
 The whole repo renders as a tree with changes overlaid; open any file
 read-only. The view is live: files, diffs, and recency markers refresh as an

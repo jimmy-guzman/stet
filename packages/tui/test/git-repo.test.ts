@@ -134,15 +134,28 @@ describe("isMissingGit", () => {
   });
 });
 
-// The classification reads the bare check's exit code rather than git's stderr, which is translated:
-// Matching English text would classify an English user and drop every other one.
+// The follow-up probe runs with LC_ALL=C so absence and other failures stay distinct.
 describe("classifyRepoFailure", () => {
   test("reads a bare check that answered as a repository with no working tree here", () => {
-    expect(classifyRepoFailure({ exitCode: 0 })).toBe("bare-repo");
+    expect(classifyRepoFailure({ exitCode: 0, stderr: "" })).toBe("bare-repo");
   });
 
-  test("reads a bare check that failed as no repository at all", () => {
-    expect(classifyRepoFailure({ exitCode: 128 })).toBe("not-a-repo");
+  test("recognizes the explicit absence diagnostic", () => {
+    expect(
+      classifyRepoFailure({
+        exitCode: 128,
+        stderr: "fatal: not a git repository",
+      })
+    ).toBe("not-a-repo");
+  });
+
+  test("keeps unexpected probe failures distinct from an absent repository", () => {
+    expect(
+      classifyRepoFailure({
+        exitCode: 128,
+        stderr: "fatal: detected dubious ownership",
+      })
+    ).toBe("other");
   });
 });
 

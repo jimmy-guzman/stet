@@ -19,7 +19,10 @@ const DEBOUNCE_MS = 100;
 export class Watcher extends Context.Service<
   Watcher,
   {
-    readonly changes: (repoRoot: string) => Stream.Stream<void>;
+    readonly changes: (
+      root: string,
+      includeGit?: boolean
+    ) => Stream.Stream<void>;
   }
 >()("stet/Watcher") {}
 
@@ -96,15 +99,19 @@ export const WatcherLive = Layer.effect(
     const git = yield* Git;
 
     return {
-      changes: (repoRoot) =>
-        Stream.unwrap(
-          git.gitDir(repoRoot).pipe(
-            Effect.map((gitDir) => watchStream(watchRoots(repoRoot, gitDir))),
-            Effect.orElseSucceed(() =>
-              watchStream(watchRoots(repoRoot, undefined))
+      changes: (repoRoot, includeGit = true) =>
+        includeGit
+          ? Stream.unwrap(
+              git.gitDir(repoRoot).pipe(
+                Effect.map((gitDir) =>
+                  watchStream(watchRoots(repoRoot, gitDir))
+                ),
+                Effect.orElseSucceed(() =>
+                  watchStream(watchRoots(repoRoot, undefined))
+                )
+              )
             )
-          )
-        ),
+          : watchStream(watchRoots(repoRoot, undefined)),
     };
   })
 );

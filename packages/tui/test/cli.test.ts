@@ -15,6 +15,13 @@ describe("parseCliArgs", () => {
     expect(parseCliArgs([]).scope).toEqual({ kind: "all", ref: "HEAD" });
   });
 
+  test("requires Git only for explicit comparisons", () => {
+    expect(parseCliArgs(["--wrap"]).requiresGit).toBe(false);
+    expect(parseCliArgs(["HEAD"]).requiresGit).toBe(true);
+    expect(parseCliArgs(["--staged"]).requiresGit).toBe(true);
+    expect(parseCliArgs(["--unstaged"]).requiresGit).toBe(true);
+  });
+
   test("accepts a comparison ref", () => {
     expect(parseCliArgs(["main"]).scope).toEqual({ kind: "all", ref: "main" });
   });

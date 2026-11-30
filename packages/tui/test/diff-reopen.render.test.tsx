@@ -458,6 +458,75 @@ test.each([{ input: "keyboard" }, { input: "wheel" }])(
   }
 );
 
+test.each([
+  { visit: "Back", caret: "line 91" },
+  { visit: "a direct diff reopen", caret: "line 90" },
+  { visit: "a plain reopen", caret: "line 1" },
+])(
+  "horizontal scroll during $visit keeps the arriving caret and scroll offset",
+  async ({ caret, visit }) => {
+    const root = fixture();
+    const longLine = "x".repeat(200);
+
+    writeFileSync(path.join(root, "b.txt"), `${longLine}\n`);
+    runGit(root, ["add", "b.txt"]);
+    runGit(root, ["commit", "-m", "lengthen the other file"]);
+
+    if (visit === "Back") {
+      writeLines(root, body.with(89, `edit ${longLine}`));
+    }
+
+    const app = await mount(root);
+
+    try {
+      await app.settle("first visit", () => loaded("a.txt"));
+
+      if (visit === "Back") {
+        state.setCursorRow(state.cursorIndex() + 2);
+        expect(cursorLineContent()).toBe("line 91");
+      }
+
+      state.selectFile("b.txt");
+      await app.settle("other file", () => loaded("b.txt"));
+      state.setFocusedPane("diff");
+
+      if (visit === "Back") {
+        state.goBack();
+      } else {
+        writeLines(root, body.with(89, `edit ${longLine}`));
+
+        if (visit === "a direct diff reopen") {
+          await publishModel(root);
+        }
+
+        state.selectFile("a.txt");
+      }
+
+      expect(state.activeDiffView()).toBeUndefined();
+      app.mockInput.pressKey("l");
+      const offset = state.viewerScrollX();
+      expect(offset).toBeGreaterThan(0);
+
+      if (visit === "a plain reopen") {
+        await app.settle("plain reopen", () => loaded("a.txt"));
+        expect(state.viewerScrollX()).toBe(offset);
+        expect(cursorLineContent()).toBe(caret);
+        await publishModel(root);
+      }
+
+      await app.waitForDiff();
+
+      if (visit !== "a plain reopen") {
+        expect(cursorLineContent()).toBe(caret);
+      }
+
+      expect(state.viewerScrollX()).toBe(offset);
+    } finally {
+      app.renderer.destroy();
+    }
+  }
+);
+
 test("resumes the same diff after an unrelated commit", async () => {
   const root = fixture();
 

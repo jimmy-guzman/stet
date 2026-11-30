@@ -2209,6 +2209,8 @@ const createState = () => {
       kind,
       path,
       reopenBase: target === undefined ? remembered?.diffBase : undefined,
+      scrollXOverride:
+        target === undefined ? remembered?.scrollXOverride : undefined,
       viewport: remembered?.viewport ?? { scrollTop: 0, scrollX: 0 },
     };
   };
@@ -2238,6 +2240,7 @@ const createState = () => {
       path: location.path,
       plainCheck: location.plainCheck,
       reopenBase: location.jump === undefined ? location.reopenBase : undefined,
+      scrollXOverride: location.scrollXOverride,
       viewport: location.viewport,
     });
   };
@@ -2508,9 +2511,14 @@ const createState = () => {
   const scrollViewerX = (delta: number) => {
     if (overflow() === "scroll") {
       batch(() => {
-        cancelDeferredReopen();
+        setPlainReopen(undefined);
         setViewerScrollX((current) => Math.max(0, current + delta));
       });
+
+      const scrollXOverride = viewerScrollX();
+      setPendingRestore((pending) =>
+        pending === undefined ? pending : { ...pending, scrollXOverride }
+      );
     }
   };
 

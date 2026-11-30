@@ -331,7 +331,9 @@ export const Viewer = () => {
     batch(() => {
       state.setCursorIndex(index);
       state.setViewerScrollTop(pending.viewport.scrollTop);
-      state.setViewerScrollX(pending.viewport.scrollX);
+      state.setViewerScrollX(
+        request.scrollXOverride ?? pending.viewport.scrollX
+      );
       state.setRevealRange(undefined);
 
       if (found !== -1 && pending.jump?.column !== undefined) {
@@ -340,6 +342,7 @@ export const Viewer = () => {
 
       state.setPlainReopen(
         view.showFileContent &&
+          request.scrollXOverride === undefined &&
           view.plainCheck !== undefined &&
           request.reopenBase !== undefined
           ? {

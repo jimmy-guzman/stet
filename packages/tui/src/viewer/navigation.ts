@@ -19,6 +19,8 @@ export interface Position {
   plainCheck?: Promise<boolean | undefined>;
   // An unfinished visit can resume through history or a direct reopen.
   jump?: JumpTarget;
+  // A horizontal scroll made while this position was still loading.
+  scrollXOverride?: number;
   viewport: Viewport;
 }
 

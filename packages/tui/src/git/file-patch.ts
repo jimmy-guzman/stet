@@ -5,6 +5,7 @@ import { imageMeta } from "@/file/image-meta";
 import type { ImageMeta } from "@/file/image-meta";
 
 import type { ChangedFile } from "./model";
+import type { GitObjectFormat } from "./repo";
 
 /**
  * One endpoint of a per-file comparison: a git object (`ref:path` / `:path`), the worktree file, or
@@ -16,7 +17,7 @@ export type PatchSide =
   | { kind: "empty" };
 
 export type SideContent =
-  | { kind: "text"; text: string }
+  | { kind: "text"; text: string; objectId?: string }
   | { kind: "binary"; bytes: number; image?: ImageMeta }
   | { kind: "too-large" }
   | { kind: "missing" };
@@ -24,6 +25,7 @@ export type SideContent =
 /** One side of an in-process diff: its repo-relative path and full text. */
 interface DiffFile {
   name: string;
+  objectId?: string;
   contents: string;
 }
 
@@ -53,6 +55,27 @@ export interface BinaryDiff {
   newSide?: SideMeta;
 }
 
+const patchOldObject = /^index (?<object>[a-f0-9]+)\.\./mu;
+const zeroObject = /^0+$/u;
+
+/** Identify the original side without tying saved positions to a particular HEAD commit. */
+export const diffBaseIdentity = (input: DiffInput): string | undefined => {
+  const object =
+    "files" in input
+      ? input.files.oldFile?.objectId
+      : patchOldObject.exec(input.patch)?.groups?.object;
+
+  if ("files" in input && input.files.oldFile === null) {
+    return "empty";
+  }
+
+  if (object === undefined) {
+    return undefined;
+  }
+
+  return zeroObject.test(object) ? "empty" : object;
+};
+
 /**
  * A fetched side's binary metadata, or `undefined` when the side is not binary (the fabricated
  * empty side of an add/delete, which classifies as empty text, and thus has no size to show).
@@ -80,7 +103,10 @@ const emptySide: PatchSide = { kind: "empty" };
  * is deliberately not consulted: membership in the scope's changed set (built from the same `git
  * diff` arguments) already encodes it, exactly as the pathspec invocation relied on.
  */
-export const fileDiffSides = (scope: DiffScope, file: ChangedFile) => {
+export const fileDiffSides = (
+  scope: DiffScope,
+  file: Pick<ChangedFile, "kind" | "oldPath" | "path">
+) => {
   const base = (path: string): PatchSide =>
     scope.kind === "unstaged"
       ? { kind: "git", spec: `:${path}` }
@@ -115,7 +141,10 @@ const decoder = new TextDecoder();
  * content (a truncated side reads as deletions, a stripped newline breaks the `\ No newline at end
  * of file` marker).
  */
-export const classifySideBytes = (bytes: Uint8Array): SideContent => {
+export const classifySideBytes = (
+  bytes: Uint8Array,
+  format?: GitObjectFormat
+): SideContent => {
   if (bytes.byteLength > MAX_SIDE_BYTES) {
     return { kind: "too-large" };
   }
@@ -124,7 +153,16 @@ export const classifySideBytes = (bytes: Uint8Array): SideContent => {
     return { bytes: bytes.byteLength, image: imageMeta(bytes), kind: "binary" };
   }
 
-  return { kind: "text", text: decoder.decode(bytes) };
+  const text: SideContent = { kind: "text", text: decoder.decode(bytes) };
+
+  if (format !== undefined) {
+    text.objectId = new Bun.CryptoHasher(format)
+      .update(`blob ${bytes.byteLength}\0`)
+      .update(bytes)
+      .digest("hex");
+  }
+
+  return text;
 };
 
 /**
@@ -405,7 +443,11 @@ export const buildDiffInput = (
       newFile: deleted ? null : { contents: newContent.text, name: file.path },
       oldFile: created
         ? null
-        : { contents: oldContent.text, name: file.oldPath ?? file.path },
+        : {
+            contents: oldContent.text,
+            name: file.oldPath ?? file.path,
+            objectId: oldContent.objectId,
+          },
     },
   };
 };

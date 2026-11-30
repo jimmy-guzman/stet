@@ -363,7 +363,7 @@ try {
       }
     });
   } else {
-    const { emptyTree, mainWorktreePath, repoRoot } = context;
+    const { emptyTree, mainWorktreePath, objectFormat, repoRoot } = context;
 
     // The startup diff already failed, so a failure to explain it falls back to the raw message.
     const explainFailure = async (cause: unknown) => {
@@ -415,6 +415,7 @@ try {
           state.setRepoRoot(model.repoRoot);
           state.setMainWorktreePath(mainWorktreePath);
           state.setEmptyTree(emptyTree);
+          state.setObjectFormat(objectFormat);
           state.setLastChange(Date.now());
           state.seedNav(initialSelectedPath);
           state.focusTreeNode(

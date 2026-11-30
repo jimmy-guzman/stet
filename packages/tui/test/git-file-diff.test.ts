@@ -6,6 +6,7 @@ import path from "node:path";
 import type { DiffScope } from "@/cli";
 import { renderDiff } from "@/diff/engine";
 import type { NavigableLine } from "@/diff/rows";
+import { diffBaseIdentity } from "@/git/file-patch";
 import type { DiffInput } from "@/git/file-patch";
 import { diffArgs, untrackedDiffArgs } from "@/git/model";
 import type { ChangedFile } from "@/git/model";
@@ -296,6 +297,50 @@ describe("in-process fileDiff matches git", () => {
     });
 
     expect(navigable.map((line) => line.content)).toContain("LINE 30");
+  });
+
+  test("the fallback and in-process diff identify the same original Git blob", async () => {
+    const repoRoot = createFixtureRepo("stet-fd-base-", {
+      ".gitattributes": "*.txt -text\n",
+      "a.txt": "one\r\ntwo\r\n",
+    });
+
+    const target = path.join(repoRoot, "a.txt");
+    const scope: DiffScope = { kind: "all", ref: "HEAD" };
+
+    writeFileSync(target, "one\r\nchanged\r\n");
+
+    const first = await loadFileDiff(
+      repoRoot,
+      scope,
+      await changedFile(repoRoot, scope, "a.txt")
+    );
+
+    writeFileSync(target, "one\nchanged\n");
+
+    const fallback = await loadFileDiff(
+      repoRoot,
+      scope,
+      await changedFile(repoRoot, scope, "a.txt")
+    );
+
+    expect("files" in first).toBe(true);
+    expect("patch" in fallback).toBe(true);
+    expect(diffBaseIdentity(first)).toMatch(/^[0-9a-f]{40}$/u);
+    expect(diffBaseIdentity(fallback)).toBe(diffBaseIdentity(first));
+
+    runGit(repoRoot, ["add", "a.txt"]);
+    runGit(repoRoot, ["commit", "-m", "change original"]);
+    writeFileSync(target, "one\r\nchanged again\r\n");
+
+    const newer = await loadFileDiff(
+      repoRoot,
+      scope,
+      await changedFile(repoRoot, scope, "a.txt")
+    );
+
+    expect("patch" in newer).toBe(true);
+    expect(diffBaseIdentity(newer)).not.toBe(diffBaseIdentity(first));
   });
 
   test("path with spaces and non-ASCII characters", async () => {

@@ -11,6 +11,12 @@ interface Viewport {
 export interface Position {
   cursorLine: number | undefined;
   cursorSide?: "old";
+  // null denotes a position saved in the plain file.
+  diffBase?: string | null;
+  // An unfinished direct reopen must make the same comparison when replayed.
+  reopenBase?: string | null;
+  // A plain visit can finish rendering before Git confirms whether it was stale.
+  plainCheck?: Promise<boolean | undefined>;
   // An unfinished visit can resume through history or a direct reopen.
   jump?: JumpTarget;
   viewport: Viewport;

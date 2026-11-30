@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import nodePath from "node:path";
 
-import { Effect, Queue, Stream } from "effect";
+import { Effect, Exit, Queue, Stream } from "effect";
 import {
   batch,
   createEffect,
@@ -14,6 +14,9 @@ import {
 } from "solid-js";
 
 import { Folder } from "@/folder/service";
+import { diffBaseIdentity } from "@/git/file-patch";
+import type { BinaryDiff, DiffInput } from "@/git/file-patch";
+import type { GitObjectFormat } from "@/git/repo";
 
 import { scopeKinds } from "./cli";
 import type { DiffScope, ScopeKind } from "./cli";
@@ -53,7 +56,6 @@ import {
   recordActivity,
 } from "./git/activity";
 import type { ActivityEventKind, ActivityLog } from "./git/activity";
-import type { BinaryDiff, DiffInput } from "./git/file-patch";
 import type { Commit } from "./git/log";
 import { changedPathsDiffer, mergeChanged } from "./git/model";
 import type { ChangedFile, GitModel } from "./git/model";
@@ -159,6 +161,7 @@ interface CommandMenuGuard {
 
 interface PendingRestore extends Position {
   path: string;
+  replayedPlain?: boolean;
 }
 
 // The coherent diff-pane snapshot, committed once per selection with its rows
@@ -168,6 +171,9 @@ interface PendingRestore extends Position {
 // Empty/stale/partial content.
 interface DiffView {
   path: string;
+  source: DiffSource;
+  diffBase: string | undefined;
+  plainCheck?: Promise<boolean | undefined>;
   full: boolean;
   showFileContent: boolean;
   fileContent: FileContent | undefined;
@@ -215,7 +221,8 @@ const emptyModel: GitModel = {
   scopeKey: "",
 };
 
-const loadDiffView = (src: {
+interface DiffSource {
+  objectFormat: GitObjectFormat;
   path: string;
   scope: DiffScope;
   showFile: boolean;
@@ -223,7 +230,12 @@ const loadDiffView = (src: {
   inFolder: boolean;
   file: ChangedFile | undefined;
   root: string;
-}): Effect.Effect<DiffView, never, File | Git | DiffEngine | Folder> => {
+}
+
+const loadDiffView = (
+  src: DiffSource,
+  fingerprint: boolean
+): Effect.Effect<DiffView, never, File | Git | DiffEngine | Folder> => {
   const toView = (base: Effect.Effect<DiffBase, never, File | Git | Folder>) =>
     base.pipe(
       Effect.flatMap((result) =>
@@ -236,11 +248,15 @@ const loadDiffView = (src: {
         ).pipe(
           Effect.map((render): DiffView => ({
             binary: result.binary,
+            diffBase: result.showFileContent
+              ? undefined
+              : diffBaseIdentity(result.diff),
             fileContent: result.fileContent,
             full: src.full,
             path: src.path,
             render,
             showFileContent: result.showFileContent,
+            source: src,
           }))
         )
       )
@@ -258,6 +274,7 @@ const loadDiffView = (src: {
       ? Folder.use((folder) => folder.content(src.root, src.path, src.full))
       : File.use((file) =>
           file.content(src.root, src.path, {
+            fingerprint,
             full: src.full,
             gitSpec,
           })
@@ -318,7 +335,9 @@ const loadDiffView = (src: {
   }
 
   return toView(
-    Git.use((git) => git.fileDiff(src.root, src.scope, file)).pipe(
+    Git.use((git) =>
+      git.fileDiff(src.root, src.scope, file, src.objectFormat)
+    ).pipe(
       Effect.map((diff): DiffBase => ({
         diff,
         fileContent: undefined,
@@ -462,6 +481,7 @@ const recordLeaving = (nav: NavState, leaving: Location | undefined) =>
     : remember(recordCurrent(nav, leaving), leaving.path, {
         cursorLine: leaving.cursorLine,
         cursorSide: leaving.cursorSide,
+        diffBase: leaving.diffBase,
         jump: leaving.jump,
         viewport: leaving.viewport,
       });
@@ -529,6 +549,7 @@ const createState = () => {
   // Downstream of the same load. Never a constant: the sha follows the repository's hash algorithm,
   // So a SHA-1 literal names an object a SHA-256 repository's database does not contain.
   const [emptyTree, setEmptyTree] = tracked("");
+  const [objectFormat, setObjectFormat] = tracked<GitObjectFormat>("sha1");
   // What `all` and `staged` actually diff against: the empty tree while HEAD is unborn, where every
   // Tracked file reads as added, and the CLI ref once a commit gives HEAD a meaning.
   const baseRef = createMemo(() => (headUnborn() ? emptyTree() : cliBaseRef()));
@@ -728,6 +749,11 @@ const createState = () => {
   const [pendingRestore, setPendingRestore] = tracked<
     PendingRestore | undefined
   >(undefined);
+
+  // A direct reopen can resolve as plain text before the Git model publishes its diff.
+  const [plainReopen, setPlainReopen] = tracked<PendingRestore | undefined>(
+    undefined
+  );
 
   // Unresolved problems, tagged by the source that owns each one's lifecycle. A single untyped
   // Status channel was why a failed worktree list and a failed switch overwrote each other, and
@@ -1062,7 +1088,7 @@ const createState = () => {
     return path === undefined ? undefined : folderFileRevisions().get(path);
   });
 
-  const diffSource = createMemo(() => {
+  const diffSource = createMemo<DiffSource | undefined>(() => {
     const path = selectedPath();
 
     if (path === undefined) {
@@ -1079,12 +1105,78 @@ const createState = () => {
       file: inFolder ? undefined : selectedFile(),
       inFolder,
       full: fullContentPaths().has(path),
+      objectFormat: objectFormat(),
       path,
       root: inFolder ? repoRoot() : gitModel().repoRoot,
       scope: scope(),
       showFile: showFileContent(),
     };
   });
+
+  const plainProbes = new Set<AbortController>();
+  let plainProbeEpoch = 0;
+
+  const cancelPlainProbes = () => {
+    plainProbeEpoch += 1;
+
+    for (const controller of plainProbes) {
+      controller.abort();
+    }
+
+    plainProbes.clear();
+  };
+
+  onReset(cancelPlainProbes);
+  const plainProbeRoot = createMemo(() => gitModel().repoRoot);
+
+  createEffect(on(plainProbeRoot, cancelPlainProbes, { defer: true }));
+
+  const probePlainFile = async (
+    src: DiffSource,
+    fingerprint: bigint,
+    visit: number
+  ) => {
+    const controller = new AbortController();
+    plainProbes.add(controller);
+    // Publish the plain snapshot before starting subprocesses for its classification.
+    await Promise.resolve();
+
+    try {
+      const result = await runtime.runPromiseExit(
+        Git.use((git) =>
+          git.pathHasChanges(
+            src.root,
+            src.scope,
+            src.path,
+            () => plainProbeEpoch === visit
+          )
+        ).pipe(
+          Effect.flatMap((changed) =>
+            changed === true
+              ? File.use((file) =>
+                  file.content(src.root, src.path, {
+                    fingerprint: true,
+                    full: src.full,
+                  })
+                ).pipe(
+                  Effect.map((current) =>
+                    current.kind === "text" &&
+                    current.fingerprint === fingerprint
+                      ? true
+                      : undefined
+                  )
+                )
+              : Effect.succeed(changed)
+          )
+        ),
+        { signal: controller.signal }
+      );
+
+      return Exit.isSuccess(result) ? result.value : undefined;
+    } finally {
+      plainProbes.delete(controller);
+    }
+  };
 
   const [diffView, setDiffView] = tracked<DiffView | undefined>(undefined);
   createEffect(() => {
@@ -1102,9 +1194,25 @@ const createState = () => {
     const controller = new AbortController();
     const { signal } = controller;
 
+    const pending = untrack(pendingRestore);
+    const probeEpoch = plainProbeEpoch;
+
+    const plainCheck =
+      pending?.path === src.path ? pending.plainCheck : undefined;
+
+    const shouldProbe =
+      !src.inFolder &&
+      src.showFile &&
+      src.file === undefined &&
+      pending?.path === src.path &&
+      pending.reopenBase !== undefined &&
+      plainCheck === undefined;
+
     const load = async () => {
       try {
-        const view = await runtime.runPromise(loadDiffView(src), { signal });
+        const view = await runtime.runPromise(loadDiffView(src, shouldProbe), {
+          signal,
+        });
 
         // The controller can abort after the load resolved but before this
         // Microtask drains; committing then would paint a stale snapshot over the
@@ -1113,7 +1221,17 @@ const createState = () => {
           return;
         }
 
-        setDiffView(view);
+        const fingerprint =
+          view.fileContent?.kind === "text"
+            ? view.fileContent.fingerprint
+            : undefined;
+
+        const check =
+          fingerprint !== undefined && probeEpoch === plainProbeEpoch
+            ? probePlainFile(src, fingerprint, probeEpoch)
+            : plainCheck;
+
+        setDiffView({ ...view, plainCheck: check });
       } catch {
         // An aborted or failed load keeps the previous snapshot showing.
       }
@@ -1124,6 +1242,12 @@ const createState = () => {
       controller.abort();
     });
   });
+
+  const activeDiffView = () => {
+    const view = diffView();
+
+    return view?.source === diffSource() ? view : undefined;
+  };
 
   // Busy folders could keep aborting searches before they finish. Hold disk updates
   // until the current search settles, while a new query still interrupts immediately.
@@ -2050,14 +2174,19 @@ const createState = () => {
     }
 
     const line = navigableLines()[cursorIndex()];
+    const view = diffView();
+    const deferred = plainReopen();
 
     return {
       ...context,
+      diffBase: view?.showFileContent === true ? null : view?.diffBase,
       cursorLine: line?.newLine ?? line?.oldLine,
       cursorSide:
         line?.newLine === undefined && line?.oldLine !== undefined
           ? "old"
           : undefined,
+      plainCheck: deferred?.path === path ? deferred.plainCheck : undefined,
+      reopenBase: deferred?.path === path ? deferred.reopenBase : undefined,
       viewport: { scrollTop: viewerScrollTop(), scrollX: viewerScrollX() },
     };
   };
@@ -2073,11 +2202,13 @@ const createState = () => {
     return {
       cursorLine: target?.line ?? remembered?.cursorLine,
       cursorSide: target === undefined ? remembered?.cursorSide : undefined,
+      diffBase: remembered?.diffBase,
       fileView: false,
       fullContent: fullContentPaths().has(path),
       jump: target,
       kind,
       path,
+      reopenBase: target === undefined ? remembered?.diffBase : undefined,
       viewport: remembered?.viewport ?? { scrollTop: 0, scrollX: 0 },
     };
   };
@@ -2085,7 +2216,9 @@ const createState = () => {
   // Drive the live signals to a Location and enqueue its restore. The fullContent
   // Set is additive (a path stays un-truncated globally); back never re-truncates.
   const restoreLocation = (location: Location) => {
+    plainProbeEpoch += 1;
     clearSelection();
+    setPlainReopen(undefined);
     setSelectedPath(location.path);
     setFileView(location.fileView);
 
@@ -2100,8 +2233,11 @@ const createState = () => {
     setPendingRestore({
       cursorLine: location.cursorLine,
       cursorSide: location.cursorSide,
+      diffBase: location.diffBase,
       jump: location.jump,
       path: location.path,
+      plainCheck: location.plainCheck,
+      reopenBase: location.jump === undefined ? location.reopenBase : undefined,
       viewport: location.viewport,
     });
   };
@@ -2196,7 +2332,10 @@ const createState = () => {
 
   // Startup and worktree switches start a fresh history within the caller's batch.
   const seedNav = (path: string | undefined, { preserveView = false } = {}) => {
+    setPlainReopen(undefined);
+
     if (path === undefined) {
+      plainProbeEpoch += 1;
       setNavState(initialNav(undefined));
       setSelectedPath(undefined);
       setFileView(false);
@@ -2276,9 +2415,25 @@ const createState = () => {
 
   // Move the line cursor: every plain vertical move (j/k, page, top/bottom, find cycle, the row
   // Click). A jump or restore positions the cursor itself, so those use `setCursorIndex`.
-  const setCursorRow = (index: number) => {
+  const cancelDeferredReopen = () => {
+    setPlainReopen(undefined);
+
+    if (
+      pendingRestore()?.plainCheck !== undefined &&
+      activeDiffView()?.showFileContent === false
+    ) {
+      setPendingRestore(undefined);
+    }
+  };
+
+  const setCursorRow = (index: number, { preserveRestore = false } = {}) => {
     batch(() => {
       clearSelection();
+
+      if (!preserveRestore) {
+        cancelDeferredReopen();
+      }
+
       setCursorIndex(index);
     });
   };
@@ -2356,12 +2511,17 @@ const createState = () => {
     }
   };
 
-  // Set the selection, with the cursor on its focus line. Reached by the mouse gestures and the
-  // Shift+arrows.
-  const select = (next: Selection) => {
+  const applySelection = (next: Selection) => {
     batch(() => {
       setViewerSelection(next);
       setCursorIndex(next.focus.index);
+    });
+  };
+
+  const select = (next: Selection) => {
+    batch(() => {
+      cancelDeferredReopen();
+      applySelection(next);
     });
   };
 
@@ -2643,7 +2803,7 @@ const createState = () => {
       if (followed === undefined) {
         clearSelection();
       } else {
-        select(followed);
+        applySelection(followed);
       }
     })
   );
@@ -4170,6 +4330,10 @@ const createState = () => {
 
   return {
     activateTreeNode,
+    activeDiffView,
+    cancelPlainProbes,
+    plainReopen,
+    setPlainReopen,
     activityLog,
     availableUpdate,
     browsingOverlayOpen,
@@ -4316,6 +4480,7 @@ const createState = () => {
     setEditorFlag,
     setEditorTemplate,
     setEmptyTree,
+    setObjectFormat,
     setExpandedDirectories,
     setFileComboboxIndex,
     setFileComboboxOpen,

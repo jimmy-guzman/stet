@@ -41,10 +41,10 @@ test("the app opens a commitless SHA-256 repository against its own empty tree",
     sha256
   );
 
-  const { emptyTree } = await repoContext(repo);
+  const { emptyTree, objectFormat } = await repoContext(repo);
   const scope = { kind: "all", ref: emptyTree } as const;
 
-  seedState(await loadModel(repo, scope), scope, emptyTree);
+  seedState(await loadModel(repo, scope), scope, emptyTree, objectFormat);
   state.setCliBaseRef("HEAD");
   state.setHeadUnborn(true);
 
@@ -82,10 +82,10 @@ test("the base returns to HEAD once a SHA-256 repository has its first commit", 
     sha256
   );
 
-  const { emptyTree } = await repoContext(repo);
+  const { emptyTree, objectFormat } = await repoContext(repo);
   const scope = { kind: "all", ref: emptyTree } as const;
 
-  seedState(await loadModel(repo, scope), scope, emptyTree);
+  seedState(await loadModel(repo, scope), scope, emptyTree, objectFormat);
   state.setCliBaseRef("HEAD");
   state.setHeadUnborn(true);
 
@@ -119,3 +119,57 @@ test("the base returns to HEAD once a SHA-256 repository has its first commit", 
     renderer.destroy();
   }
 }, 20_000);
+
+test("a SHA-256 diff resumes its position when Git takes over rendering", async () => {
+  const lines = Array.from({ length: 20 }, (_, index) => `line ${index + 1}`);
+
+  const repo = createFixtureRepo(
+    "git-sha256-diff-reopen-",
+    {
+      ".gitattributes": "*.txt -text\n",
+      "a.txt": `${lines.join("\r\n")}\r\n`,
+      "b.txt": "other file\n",
+    },
+    { objectFormat: "sha256" }
+  );
+
+  const edited = lines.with(1, "first edit").with(7, "second edit");
+  const target = path.join(repo, "a.txt");
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  const { emptyTree, objectFormat } = await repoContext(repo);
+
+  writeFileSync(target, `${edited.join("\r\n")}\r\n`);
+  seedState(await loadModel(repo, scope), scope, emptyTree, objectFormat);
+
+  const app = await testRender(() => <App />, { height: 24, width: 100 });
+  const settleUntil = makeSettleUntil(app);
+
+  try {
+    await settleUntil("the in-process diff", (frame) =>
+      frame.includes("first edit")
+    );
+    state.setCursorRow(
+      state.navigableLines().findIndex((line) => line.newLine === 7)
+    );
+    expect(state.cursorLineNumber()).toBe(7);
+    state.selectFile("b.txt");
+    await settleUntil("the other file", (frame) =>
+      frame.includes("other file")
+    );
+
+    // One-sided CRLF sends the next rendering through Git's fallback path.
+    writeFileSync(target, `${edited.join("\n")}\n`);
+    state.setGitModel(await loadModel(repo, scope));
+    state.selectFile("a.txt");
+
+    await settleUntil(
+      "the fallback diff",
+      () =>
+        state.activeDiffView()?.path === "a.txt" &&
+        state.pendingRestore() === undefined
+    );
+    expect(state.cursorLineNumber()).toBe(7);
+  } finally {
+    app.renderer.destroy();
+  }
+});

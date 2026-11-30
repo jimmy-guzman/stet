@@ -70,6 +70,8 @@ const onNativeSelection = (selection: Selection) => {
 };
 
 export const App = () => {
+  onCleanup(state.cancelPlainProbes);
+
   const renderer = useRenderer();
   const dimensions = useTerminalDimensions();
 

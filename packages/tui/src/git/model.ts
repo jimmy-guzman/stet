@@ -68,6 +68,9 @@ const lineStats = (
   return { ...statUntrackedFile(repoRoot, path), deletions: 0 };
 };
 
+export const includesUntracked = (scope: DiffScope) =>
+  scope.kind === "all" || scope.kind === "session" || scope.kind === "unstaged";
+
 // Pure assembly of the changed set from raw git output, shared by the loaders and the Git service.
 export const assembleChanged = (
   repoRoot: string,
@@ -79,12 +82,9 @@ export const assembleChanged = (
 ): Pick<GitModel, "changed" | "changedByPath" | "scopeKey" | "branch"> => {
   // The committed-tree-to-committed-tree ranges (last-commit, a stepped commit)
   // Have no place for working-tree untracked files (same reasoning as staged).
-  const untracked =
-    scope.kind === "staged" ||
-    scope.kind === "last-commit" ||
-    scope.kind === "commit"
-      ? []
-      : parseUntrackedFiles(untrackedOutput);
+  const untracked = includesUntracked(scope)
+    ? parseUntrackedFiles(untrackedOutput)
+    : [];
 
   const nameStatus = parseNameStatus(nameStatusOutput);
 

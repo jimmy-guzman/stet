@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.13.2](https://github.com/jimmy-guzman/stet/compare/stet-v0.13.1...stet-v0.13.2) (2026-11-30)
+
+
+### Features
+
+* **tui:** ✨ add folder mode outside Git repositories ([#415](https://github.com/jimmy-guzman/stet/issues/415)) ([fb4d64b](https://github.com/jimmy-guzman/stet/commit/fb4d64baedd01de528bf20d2a0199e0d1ad1dc7a))
+
+
+### Bug Fixes
+
+* **viewer:** 🐛 open new diffs at the first edit ([#416](https://github.com/jimmy-guzman/stet/issues/416)) ([058a5a1](https://github.com/jimmy-guzman/stet/commit/058a5a1d9d8022b6b3c3adb6cf2283490756ce35))
+* **viewer:** 🐛 open README.md when the inspector starts empty ([#413](https://github.com/jimmy-guzman/stet/issues/413)) ([a770f2e](https://github.com/jimmy-guzman/stet/commit/a770f2ee059a12e610928f8cdc2abfe2fdcec261))
+
 ## [0.13.1](https://github.com/jimmy-guzman/stet/compare/stet-v0.13.0...stet-v0.13.1) (2026-11-27)
 
 

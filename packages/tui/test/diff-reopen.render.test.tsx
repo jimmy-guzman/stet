@@ -414,6 +414,50 @@ test("a new selection takes precedence over the deferred first-edit jump", async
   }
 });
 
+test.each([{ input: "keyboard" }, { input: "wheel" }])(
+  "$input horizontal scroll survives a deferred diff",
+  async ({ input }) => {
+    const root = fixture();
+    const app = await mount(root);
+
+    try {
+      await app.settle("first visit", () => loaded("a.txt"));
+      state.setCursorRow(4);
+      await app.click("b.txt");
+      await app.settle("other file", () => loaded("b.txt"));
+
+      writeLines(root, body.with(1, `edit ${"x".repeat(200)}`));
+      await app.click("a.txt");
+      await app.settle(
+        "plain reopen",
+        () =>
+          loaded("a.txt") && state.activeDiffView()?.showFileContent === true
+      );
+
+      if (input === "keyboard") {
+        state.setFocusedPane("diff");
+        app.mockInput.pressKey("l");
+      } else {
+        const { x, y } = state.layout().viewer.content;
+
+        await app.mockMouse.scroll(x + 10, y + 2, "right");
+      }
+
+      await app.settle(
+        "scrolled horizontally",
+        () => state.viewerScrollX() > 0
+      );
+      const offset = state.viewerScrollX();
+
+      await publishModel(root);
+      await app.waitForDiff();
+      expect(state.viewerScrollX()).toBe(offset);
+    } finally {
+      app.renderer.destroy();
+    }
+  }
+);
+
 test("resumes the same diff after an unrelated commit", async () => {
   const root = fixture();
 

@@ -2507,7 +2507,10 @@ const createState = () => {
   // Scroll the viewer sideways. DiffView clamps the far end, since only it knows the longest line.
   const scrollViewerX = (delta: number) => {
     if (overflow() === "scroll") {
-      setViewerScrollX((current) => Math.max(0, current + delta));
+      batch(() => {
+        cancelDeferredReopen();
+        setViewerScrollX((current) => Math.max(0, current + delta));
+      });
     }
   };
 

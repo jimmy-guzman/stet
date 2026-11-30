@@ -13,6 +13,8 @@ import {
   untrack,
 } from "solid-js";
 
+import { Folder } from "@/folder/service";
+
 import { scopeKinds } from "./cli";
 import type { DiffScope, ScopeKind } from "./cli";
 import { formatCopyReference } from "./clipboard/reference";
@@ -218,10 +220,11 @@ const loadDiffView = (src: {
   scope: DiffScope;
   showFile: boolean;
   full: boolean;
+  inFolder: boolean;
   file: ChangedFile | undefined;
-  model: GitModel;
-}): Effect.Effect<DiffView, never, File | Git | DiffEngine> => {
-  const toView = (base: Effect.Effect<DiffBase, never, File | Git>) =>
+  root: string;
+}): Effect.Effect<DiffView, never, File | Git | DiffEngine | Folder> => {
+  const toView = (base: Effect.Effect<DiffBase, never, File | Git | Folder>) =>
     base.pipe(
       Effect.flatMap((result) =>
         DiffEngine.use((engine) =>
@@ -251,10 +254,17 @@ const loadDiffView = (src: {
 
     const gitSpec = src.file?.kind === "deleted" ? deletedSpec : undefined;
 
+    const read: Effect.Effect<FileContent, never, File | Folder> = src.inFolder
+      ? Folder.use((folder) => folder.content(src.root, src.path, src.full))
+      : File.use((file) =>
+          file.content(src.root, src.path, {
+            full: src.full,
+            gitSpec,
+          })
+        );
+
     return toView(
-      File.use((file) =>
-        file.content(src.model.repoRoot, src.path, { full: src.full, gitSpec })
-      ).pipe(
+      read.pipe(
         Effect.map((content): DiffBase => ({
           diff: {
             patch:
@@ -285,9 +295,7 @@ const loadDiffView = (src: {
   // Sides' size/dimensions for the placeholder; `fileDiff` would only return "" here.
   if (file.binary) {
     return toView(
-      Git.use((git) =>
-        git.binaryMeta(src.model.repoRoot, src.scope, file)
-      ).pipe(
+      Git.use((git) => git.binaryMeta(src.root, src.scope, file)).pipe(
         Effect.map((binary): DiffBase => ({
           binary,
           diff: { patch: "" },
@@ -310,7 +318,7 @@ const loadDiffView = (src: {
   }
 
   return toView(
-    Git.use((git) => git.fileDiff(src.model.repoRoot, src.scope, file)).pipe(
+    Git.use((git) => git.fileDiff(src.root, src.scope, file)).pipe(
       Effect.map((diff): DiffBase => ({
         diff,
         fileContent: undefined,
@@ -667,6 +675,15 @@ const createState = () => {
 
   const [gitModel, setGitModel] = tracked<GitModel>(emptyModel);
   const [repoRoot, setRepoRoot] = tracked("");
+  const [folderMode, setFolderMode] = tracked(false);
+  const effectiveSearchRegex = () => !folderMode() && searchRegex();
+  const [folderSearchInputRevision, setFolderSearchInputRevision] = tracked(0);
+
+  const [folderFileRevisions, setFolderFileRevisions] = tracked(
+    new Map<string, string>()
+  );
+
+  const [folderSearchRevision, setFolderSearchRevision] = tracked(0);
   // The repository's main worktree, resolved once at startup (repository-wide
   // Constant). It outlives a deleted linked worktree, so it is the recovery
   // Target; if it too is gone, the repository is gone and there is no survivor.
@@ -1039,6 +1056,12 @@ const createState = () => {
   });
 
   // --- coherent diff-pane snapshot (the freeze fix) ---
+  const selectedFolderRevision = createMemo(() => {
+    const path = selectedPath();
+
+    return path === undefined ? undefined : folderFileRevisions().get(path);
+  });
+
   const diffSource = createMemo(() => {
     const path = selectedPath();
 
@@ -1046,11 +1069,18 @@ const createState = () => {
       return path;
     }
 
+    const inFolder = folderMode();
+
+    if (inFolder) {
+      selectedFolderRevision();
+    }
+
     return {
-      file: selectedFile(),
+      file: inFolder ? undefined : selectedFile(),
+      inFolder,
       full: fullContentPaths().has(path),
-      model: gitModel(),
       path,
+      root: inFolder ? repoRoot() : gitModel().repoRoot,
       scope: scope(),
       showFile: showFileContent(),
     };
@@ -1095,13 +1125,16 @@ const createState = () => {
     });
   });
 
-  // Project content search: debounced git grep over the changed set (honoring the
-  // Active scope, since `changed` already reflects it), the whole repo, or the
-  // Glob pathspecs. The snapshot (results + file lines + truncation) commits as
-  // One batch and holds until the next query resolves; cleanup aborts the prior
-  // Grep and cancels a not-yet-fired keystroke, the same restart-on-rekey pattern
-  // As the diff pipeline. Leaving the search view returns early *without*
-  // Clearing, so toggling back restores the results with no flash.
+  // Busy folders could keep aborting searches before they finish. Hold disk updates
+  // until the current search settles, while a new query still interrupts immediately.
+  createEffect(() => {
+    if (folderMode() && searchStatus() !== "searching") {
+      setFolderSearchRevision(folderSearchInputRevision());
+    }
+  });
+
+  // Hold the current snapshot during debounce and I/O, including when closing
+  // and reopening the pane. Cleanup aborts the old query before it can commit.
   const SEARCH_DEBOUNCE_MS = 120;
   createEffect(() => {
     if (mainView() !== "search") {
@@ -1113,20 +1146,25 @@ const createState = () => {
 
     const options = {
       caseSensitive: searchCaseSensitive(),
-      regex: searchRegex(),
+      regex: effectiveSearchRegex(),
     };
 
-    const globTokens = filterPathspecs(searchGlob());
+    const inFolder = folderMode();
+    const globTokens = inFolder ? undefined : filterPathspecs(searchGlob());
     // Track the git model itself (not the set-equal `changedPaths` memo, and in
     // Every scope): a content-only edit to an already-changed file keeps the
     // Path-set identical but moves matches and line numbers, so the grep must
     // Re-run on each model commit or results, context, and jump targets go
     // Stale against the working tree, the agent-edits-while-you-watch core
     // Scenario.
-    const model = gitModel();
+    const model = inFolder ? untrack(gitModel) : gitModel();
+
+    if (inFolder) {
+      folderSearchRevision();
+    }
 
     const changedScopePaths =
-      searchScope() === "changed"
+      !inFolder && searchScope() === "changed"
         ? model.changed.map((file) => file.path)
         : undefined;
 
@@ -1170,10 +1208,25 @@ const createState = () => {
 
     const runSearch = async () => {
       try {
-        const all = await runtime.runPromise(
-          Git.use((git) => git.search(root, query, paths, options)),
-          { signal: controller.signal }
-        );
+        const folderResult = inFolder
+          ? await runtime.runPromise(
+              Folder.use((folder) =>
+                folder.search(root, gitModel().repoFiles, query, {
+                  caseSensitive: options.caseSensitive,
+                  limit: SEARCH_RESULT_CAP + 1,
+                  context: SEARCH_CONTEXT_LINES,
+                })
+              ),
+              { signal: controller.signal }
+            )
+          : undefined;
+
+        const all =
+          folderResult?.matches ??
+          (await runtime.runPromise(
+            Git.use((git) => git.search(root, query, paths, options)),
+            { signal: controller.signal }
+          ));
 
         const inScope =
           changedSet === undefined
@@ -1182,11 +1235,9 @@ const createState = () => {
 
         const matches = inScope.slice(0, SEARCH_RESULT_CAP);
 
-        const linesByPath = await readSearchLines(
-          root,
-          matches,
-          controller.signal
-        );
+        const linesByPath =
+          folderResult?.linesByPath ??
+          (await readSearchLines(root, matches, controller.signal));
 
         // Drop a superseded query's results: a search can resolve just as a newer
         // Keystroke aborts its controller, so guard the write the same way.
@@ -1363,7 +1414,7 @@ const createState = () => {
         column: item.match?.column,
         escalate: true,
         // A pattern's match can run to the end of its line.
-        length: searchRegex() ? Infinity : searchQuery().length,
+        length: effectiveSearchRegex() ? Infinity : searchQuery().length,
         line: item.line,
       });
     });
@@ -1377,6 +1428,12 @@ const createState = () => {
   };
 
   const toggleSearchRegex = () => {
+    if (folderMode()) {
+      notify("Folder search uses literal text");
+
+      return;
+    }
+
     setSearchRegex((enabled) => !enabled);
     resetSearchSelection();
   };
@@ -1387,6 +1444,12 @@ const createState = () => {
   };
 
   const toggleSearchScope = () => {
+    if (folderMode()) {
+      notify("Searching changed files needs a Git working tree");
+
+      return;
+    }
+
     setSearchScope((current) => (current === "changed" ? "repo" : "changed"));
     resetSearchSelection();
   };
@@ -1614,10 +1677,9 @@ const createState = () => {
     Math.max(1, layout().viewer.content.height - 1 - (truncated() ? 1 : 0))
   );
 
-  // The search view's results band: the pane interior minus its four fixed chrome
-  // Rows (query, filter, summary, footer). Fixed chrome, so no state ever shifts it.
+  // Fixed chrome keeps result rows steady across state changes. Only Git search has a filter row.
   const searchListHeight = createMemo(() =>
-    Math.max(1, layout().viewer.content.height - 4)
+    Math.max(1, layout().viewer.content.height - (folderMode() ? 3 : 4))
   );
 
   // The viewer is one pane holding two views, so "focus the viewer" is whichever the main
@@ -2643,13 +2705,15 @@ const createState = () => {
 
     const gitSpec = file?.kind === "deleted" ? deletedSpec : undefined;
 
+    const read = folderMode()
+      ? Folder.use((folder) => folder.content(model.repoRoot, path, true))
+      : File.use((service) =>
+          service.content(model.repoRoot, path, { full: true, gitSpec })
+        );
+
     const run = async () => {
       try {
-        const content = await runtime.runPromise(
-          File.use((service) =>
-            service.content(model.repoRoot, path, { full: true, gitSpec })
-          )
-        );
+        const content = await runtime.runPromise(read);
 
         if (content.kind === "text") {
           copy(content.content, path);
@@ -2983,6 +3047,12 @@ const createState = () => {
   };
 
   const openWorktreePicker = () => {
+    if (folderMode()) {
+      notify("Switching worktrees needs a Git working tree");
+
+      return;
+    }
+
     batch(() => {
       setWorktreeComboboxOpen(true);
       setWorktreeComboboxIndex(0);
@@ -3466,6 +3536,92 @@ const createState = () => {
   // --- background fibers (re-key/restart reactively, interrupt the prior fiber
   // On cleanup so an in-flight git is killed) ---
 
+  createEffect(() => {
+    const root = repoRoot();
+
+    if (!folderMode() || root === "") {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const refresh = Folder.use((folder) => folder.scan(root)).pipe(
+      Effect.match({
+        onFailure: (error) => {
+          raise("folder-read", "error", `couldn't read folder: ${error.root}`);
+        },
+        onSuccess: (files) => {
+          const previous = gitModel();
+          const revisions = folderFileRevisions();
+
+          const samePaths =
+            previous.repoFilesKey !== "" &&
+            files.length === previous.repoFiles.length &&
+            files.every(
+              (file, index) =>
+                file.path === previous.repoFiles[index]?.path &&
+                file.symlink === previous.repoFiles[index]?.symlink
+            );
+
+          const sameContent =
+            samePaths &&
+            files.every((file) => revisions.get(file.path) === file.revision);
+
+          batch(() => {
+            clearAlert("folder-read");
+
+            if (!sameContent) {
+              setFolderFileRevisions(
+                new Map(files.map((file) => [file.path, file.revision]))
+              );
+              const searchable = files.filter((file) => !file.symlink);
+
+              const priorSearchable = previous.repoFiles.filter(
+                (file) => !file.symlink
+              );
+
+              const sameSearch =
+                searchable.length === priorSearchable.length &&
+                searchable.every(
+                  (file, index) =>
+                    file.path === priorSearchable[index]?.path &&
+                    file.revision === revisions.get(file.path)
+                );
+
+              if (!sameSearch) {
+                setFolderSearchInputRevision((revision) => revision + 1);
+              }
+            }
+
+            if (!samePaths) {
+              setGitModel({
+                ...previous,
+                repoFiles: files,
+                repoFilesKey: root,
+              });
+            }
+          });
+        },
+      })
+    );
+
+    const updates = Watcher.use((watcher) =>
+      Stream.mergeAll(
+        [
+          Stream.make(undefined),
+          watcher.changes(root, false),
+          Stream.fromEffect(Effect.sleep("5 seconds")).pipe(Stream.forever),
+        ],
+        { concurrency: "unbounded", bufferSize: 1 }
+      ).pipe(Stream.runForEach(() => refresh))
+    );
+
+    runtime.runFork(updates, { signal: controller.signal });
+    onCleanup(() => {
+      controller.abort();
+    });
+  });
+
   // Event-driven git refresh. A debounced fs-watch tick re-derives the changed
   // Set the instant a real change lands; a slow safety poll is the floor that
   // Covers anything the watcher misses (a platform without recursive watch, a
@@ -3477,7 +3633,7 @@ const createState = () => {
     const root = repoRoot();
     const scopeNow = scope();
 
-    if (root === "") {
+    if (root === "" || folderMode()) {
       return;
     }
 
@@ -3754,7 +3910,7 @@ const createState = () => {
   createEffect(() => {
     const root = repoRoot();
 
-    if (root === "") {
+    if (root === "" || folderMode()) {
       return;
     }
 
@@ -3905,6 +4061,12 @@ const createState = () => {
   // The "commits" drill-down row when a commit scope is active (its SHA is not a top-level kind, so
   // `indexOf` is a benign -1).
   const openScopeMenu = () => {
+    if (folderMode()) {
+      notify("Diff scopes need a Git working tree");
+
+      return;
+    }
+
     batch(() => {
       setScopeMenuView("kinds");
       setScopeMenuIndex(
@@ -3932,12 +4094,24 @@ const createState = () => {
   };
 
   const toggleChangesOnly = () => {
+    if (folderMode()) {
+      notify("Filtering changed files needs a Git working tree");
+
+      return;
+    }
+
     const current = changesOnly();
     setChangesOnly(!current);
     notify(current ? "all files" : "changes only");
   };
 
   const openLatestFile = () => {
+    if (folderMode()) {
+      notify("Recent changes need a Git working tree");
+
+      return;
+    }
+
     const latest = latestActivity(activityLog());
 
     if (latest !== undefined) {
@@ -4048,6 +4222,7 @@ const createState = () => {
     focusTreeNode,
     focusedNodeId,
     focusedPane,
+    folderMode,
     focusedRowIndex,
     focusedTreeRow,
     fullContentPaths,
@@ -4115,7 +4290,7 @@ const createState = () => {
     searchItems,
     searchListHeight,
     searchQuery,
-    searchRegex,
+    searchRegex: effectiveSearchRegex,
     searchResults,
     searchScope,
     searchScrollTop,
@@ -4153,6 +4328,7 @@ const createState = () => {
     setFocusedPane,
     setFullContentPaths,
     setGitModel,
+    setFolderMode,
     setHeadUnborn,
     setHelpDialogOpen,
     setHelpView,

@@ -39,7 +39,7 @@ export const HelpDialog = () => {
           })),
           heading: group.heading,
         }))
-      : keyHelpGroups().map((group) => ({
+      : keyHelpGroups(state.folderMode()).map((group) => ({
           entries: group.entries.map((entry) => ({
             left: entry.combo,
             leftColor: theme.colors.text.strong,
@@ -111,16 +111,18 @@ export const HelpDialog = () => {
               state.setHelpView("keys");
             }}
           />
-          <text selectable={false} fg={theme.colors.text.faint}>
-            {" · "}
-          </text>
-          <ActionText
-            label={state.helpView() === "marks" ? "[marks]" : "marks"}
-            fg={tabTone("marks")}
-            onPress={() => {
-              state.setHelpView("marks");
-            }}
-          />
+          <Show when={!state.folderMode()}>
+            <text selectable={false} fg={theme.colors.text.faint}>
+              {" · "}
+            </text>
+            <ActionText
+              label={state.helpView() === "marks" ? "[marks]" : "marks"}
+              fg={tabTone("marks")}
+              onPress={() => {
+                state.setHelpView("marks");
+              }}
+            />
+          </Show>
         </box>
         <text fg={theme.colors.text.faint}>stet@{packageJson.version}</text>
       </box>
@@ -175,7 +177,9 @@ export const HelpDialog = () => {
         paddingLeft={1}
         backgroundColor={theme.colors.surface.panel}
       >
-        <text fg={theme.colors.text.muted}>esc close · tab switch</text>
+        <text fg={theme.colors.text.muted}>
+          {state.folderMode() ? "esc close" : "esc close · tab switch"}
+        </text>
       </box>
     </box>
   );

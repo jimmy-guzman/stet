@@ -93,7 +93,7 @@ The command prints the installed release number in `X.Y.Z` form.
 
 ## Usage
 
-Run `stet` in a Git repository. Without arguments, stet compares your uncommitted changes with the current commit (`HEAD`). To compare against a different point in history, pass a Git ref. A Git ref is a name for a commit, such as a branch, a tag, or a commit hash.
+Run `stet` in any directory. In a Git repository, stet compares your uncommitted changes with the current commit (`HEAD`). To compare against a different point in history, pass a Git ref. A Git ref is a name for a commit, such as a branch, a tag, or a commit hash.
 
 ```sh
 stet            # uncommitted changes vs the current commit
@@ -106,7 +106,9 @@ stet --editor "nvim +{line} {file}"              # terminal editor for the e key
 stet --ide    "code {repo} --goto {file}:{line}" # GUI/IDE for the o key
 ```
 
-The repository tree opens beside the file viewer. Changed files open as diffs.
+The tree opens beside the file viewer. In a Git repository, changed files open as diffs.
+
+With no ref or staging flag, stet opens the current directory for browsing when Git is unavailable or finds no repository. See [Search and navigation](/docs/guides/search-and-navigation) for browsing and search. If you initialize Git while stet is open, restart it for Git features.
 
 A new repository with no commits has no `HEAD` to compare against. In that case, stet compares against the empty tree. Staged files show as added, and untracked files show as untracked, as usual. Until the first commit, the scope (what the diff compares) shows `uncommitted vs no commits yet`. After the first commit, stet compares against `HEAD`, as in any other repository.
 
@@ -117,7 +119,7 @@ A new repository with no commits has no `HEAD` to compare against. In that case,
   terminal has no Nerd Font, pass `--no-icons` to get a plain tree.
 </Callout>
 
-Press `?` at any time to see each keybinding and the legend for the marks in the tree and the gutter. You can also read the [keybindings reference](/docs/reference/keybindings).
+Press `?` to see the shortcuts available in the current mode. In a Git session, help also shows the marks legend. You can also read the [keybindings reference](/docs/reference/keybindings).
 
 ## Configure it
 
@@ -158,5 +160,5 @@ While stet runs, it also looks for a newer release in the background. If one is 
 
 ## Requirements
 
-- `git`
+- `git` for repository features
 - A Nerd Font for the file-type icons in the tree. This is optional. Without one, use `--no-icons`.

@@ -148,7 +148,9 @@ export const Sidebar = () => {
                   {/* With no rows there is no cursor row to mark focus, so this line carries it. */}
                   <text fg={emptyStateTone("tree")}>no files</text>
                   <text fg={theme.colors.text.faint}>
-                    this repository has no files yet
+                    {state.folderMode()
+                      ? "this folder has no files yet"
+                      : "this repository has no files yet"}
                   </text>
                 </box>
               </Show>

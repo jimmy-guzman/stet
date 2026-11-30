@@ -185,20 +185,38 @@ try {
 
   registerKeybindings(keybindings);
 
-  // Resolve the repository before the renderer enters the alt-screen, so "not a git repository"
-  // Prints on the normal terminal instead of flashing an empty shell first. On its own runtime for
-  // The same reason the config load has one: the first use of the app runtime builds DiffEngineLive,
-  // Whose highlighter warm-up must stay behind the first paint.
+  // Resolve the session before entering the alternate screen. The app runtime warms the
+  // highlighter on its first use, so it stays behind the first paint.
   const preflightRuntime = ManagedRuntime.make(
     GitLive.pipe(Layer.provide(ProcessLive))
   );
 
-  const { emptyTree, mainWorktreePath, repoRoot } =
-    await preflightRuntime.runPromise(
-      Git.pipe(Effect.flatMap((git) => git.repoContext(process.cwd())))
-    );
+  const cwd = process.cwd();
 
-  await preflightRuntime.dispose();
+  const preflight = async () => {
+    try {
+      return await preflightRuntime.runPromise(
+        Git.use((git) => git.repoContext(cwd)).pipe(
+          Effect.matchEffect({
+            onFailure: (error) => {
+              const failure = error.repoFailure;
+
+              return !options.requiresGit &&
+                (failure === "not-a-repo" || failure === "missing-git")
+                ? Effect.succeed({ kind: "folder" } as const)
+                : Effect.fail(error);
+            },
+            onSuccess: (repo) =>
+              Effect.succeed({ kind: "git", ...repo } as const),
+          })
+        )
+      );
+    } finally {
+      await preflightRuntime.dispose();
+    }
+  };
+
+  const context = await preflight();
 
   /**
    * Created up front so the terminal's dark/light appearance is detected before the first runtime
@@ -275,6 +293,7 @@ try {
   // Off-flags only ever turn a feature off, so flag-or-config composes with ||).
   batch(() => {
     state.setScope(options.scope);
+    state.setFolderMode(context.kind === "folder");
     state.setCliBaseRef(options.scope.ref);
     state.setIconsEnabled(
       options.icons && (config.icons?.enabled ?? configDefaults.icons.enabled)
@@ -325,85 +344,101 @@ try {
     void state.checkForUpdate(packageJson.version);
   }
 
-  // The startup diff already failed, so a failure to explain it falls back to the raw message.
-  const explainFailure = async (cause: unknown) => {
-    try {
-      return await runtime.runPromise(startupFailure(repoRoot, cause));
-    } catch {
-      return cause instanceof Error ? cause.message : String(cause);
-    }
-  };
+  const issues = [
+    ...configIssues,
+    ...themeIssues,
+    ...fileSupportIssues,
+    ...keybindingIssues,
+  ];
 
-  const loadModel = async () => {
-    try {
-      const { changed, scope, sessionBase, unborn } = await runtime.runPromise(
-        startup(repoRoot, emptyTree)
-      );
+  if (context.kind === "folder") {
+    batch(() => {
+      state.setGitModel((model) => ({ ...model, repoRoot: cwd }));
+      state.setRepoRoot(cwd);
 
-      const model: GitModel = {
-        repoRoot,
-        ...changed,
-        repoFiles: [],
-        repoFilesKey: "",
-      };
+      const [issue] = issues;
 
-      const initialSelectedPath =
-        model.changed[0]?.path ?? model.repoFiles[0]?.path;
-
-      const baseExpanded = defaultExpandedDirectories(
-        model.changed.map((file) => file.path)
-      );
-
-      const initialExpanded =
-        initialSelectedPath === undefined
-          ? baseExpanded
-          : expandAncestorsForPath(baseExpanded, initialSelectedPath);
-
-      batch(() => {
-        state.setHeadUnborn(unborn);
-
-        // The shell painted before this resolved, so the user may already have picked a scope from
-        // The menu; only the untouched CLI scope is re-pointed at the resolved base.
-        if (
-          state.scope().kind === options.scope.kind &&
-          state.scope().ref === options.scope.ref
-        ) {
-          state.setScope(scope);
-        }
-
-        state.setSessionBase(sessionBase);
-        state.setGitModel(model);
-        state.setRepoRoot(model.repoRoot);
-        state.setMainWorktreePath(mainWorktreePath);
-        state.setEmptyTree(emptyTree);
-        state.setLastChange(Date.now());
-        state.seedNav(initialSelectedPath);
-        state.focusTreeNode(
-          initialSelectedPath === undefined ? "" : `file:${initialSelectedPath}`
-        );
-        state.setExpandedDirectories(initialExpanded);
-      });
-
-      // A bad config never blocks startup; the first issue surfaces as a notice.
-      const issues = [
-        ...configIssues,
-        ...themeIssues,
-        ...fileSupportIssues,
-        ...keybindingIssues,
-      ];
-
-      if (issues.length > 0) {
-        state.notify(issues[0] ?? "config has issues");
+      if (issue !== undefined) {
+        state.notify(issue);
       }
-    } catch (error) {
-      await exitAfterRestore(renderer, 1, {
-        level: "error",
-        text: await explainFailure(error),
-      });
-    }
-  };
+    });
+  } else {
+    const { emptyTree, mainWorktreePath, repoRoot } = context;
 
-  void loadModel();
+    // The startup diff already failed, so a failure to explain it falls back to the raw message.
+    const explainFailure = async (cause: unknown) => {
+      try {
+        return await runtime.runPromise(startupFailure(repoRoot, cause));
+      } catch {
+        return cause instanceof Error ? cause.message : String(cause);
+      }
+    };
+
+    const loadModel = async () => {
+      try {
+        const { changed, scope, sessionBase, unborn } =
+          await runtime.runPromise(startup(repoRoot, emptyTree));
+
+        const model: GitModel = {
+          repoRoot,
+          ...changed,
+          repoFiles: [],
+          repoFilesKey: "",
+        };
+
+        const initialSelectedPath =
+          model.changed[0]?.path ?? model.repoFiles[0]?.path;
+
+        const baseExpanded = defaultExpandedDirectories(
+          model.changed.map((file) => file.path)
+        );
+
+        const initialExpanded =
+          initialSelectedPath === undefined
+            ? baseExpanded
+            : expandAncestorsForPath(baseExpanded, initialSelectedPath);
+
+        batch(() => {
+          state.setHeadUnborn(unborn);
+
+          // The shell painted before this resolved, so the user may already have picked a scope from
+          // The menu; only the untouched CLI scope is re-pointed at the resolved base.
+          if (
+            state.scope().kind === options.scope.kind &&
+            state.scope().ref === options.scope.ref
+          ) {
+            state.setScope(scope);
+          }
+
+          state.setSessionBase(sessionBase);
+          state.setGitModel(model);
+          state.setRepoRoot(model.repoRoot);
+          state.setMainWorktreePath(mainWorktreePath);
+          state.setEmptyTree(emptyTree);
+          state.setLastChange(Date.now());
+          state.seedNav(initialSelectedPath);
+          state.focusTreeNode(
+            initialSelectedPath === undefined
+              ? ""
+              : `file:${initialSelectedPath}`
+          );
+          state.setExpandedDirectories(initialExpanded);
+        });
+
+        // A bad config never blocks startup; the first issue surfaces as a notice.
+        if (issues.length > 0) {
+          state.notify(issues[0] ?? "config has issues");
+        }
+      } catch (error) {
+        await exitAfterRestore(renderer, 1, {
+          level: "error",
+          text: await explainFailure(error),
+        });
+      }
+    };
+
+    void loadModel();
+  }
 } catch (error) {
   logError(error instanceof Error ? error.message : String(error));
   process.exit(1);

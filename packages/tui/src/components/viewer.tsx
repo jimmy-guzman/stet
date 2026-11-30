@@ -172,6 +172,11 @@ const TruncationFooter = () => {
   );
 };
 
+const emptyLocationText = () =>
+  state.folderMode()
+    ? "this folder has no files yet"
+    : "this repository has no files yet";
+
 export const Viewer = () => {
   let findInputRef: InputRenderable | undefined;
 
@@ -406,7 +411,7 @@ export const Viewer = () => {
                 <text fg={theme.colors.text.faint}>
                   {state.gitModel().repoFiles.length === 0 &&
                   !state.repoFilesLoading()
-                    ? "this repository has no files yet"
+                    ? emptyLocationText()
                     : "select a file to inspect"}
                 </text>
               </box>

@@ -42,7 +42,7 @@ npm i -g @jimmy.codes/stet
 brew install jimmy-guzman/tap/stet
 ```
 
-Run `stet` inside any git repository; `stet upgrade` updates it in place.
+Run `stet` in any directory. In a Git repository it shows diffs and history. In a plain folder it opens a live file tree and read-only viewer. Press `ctrl-p` to find a file or `ctrl-f` to search its contents. Run `stet upgrade` to update in place.
 
 Stet opens the first changed file in the current scope. If the scope has no changes, stet opens the repo's root `README.md` when available.
 
@@ -57,7 +57,7 @@ Full documentation lives at **[stet.jimmy.codes](https://stet.jimmy.codes)**:
 
 ## Requirements
 
-- git
+- Git for repository features
 - a Nerd Font for the tree's file-type icons (optional; use `--no-icons` without one)
 
 ## Development

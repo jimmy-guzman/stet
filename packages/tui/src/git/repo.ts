@@ -129,20 +129,24 @@ export const isMissingGit = (error: { exitCode: number; message: string }) =>
  * The follow-up that separates "no repository here" from "a repository with no working tree here",
  * asked only once the context read has already failed.
  *
- * Git's stderr cannot answer this: it is translated, so matching `not a git repository` classifies
- * an English user and silently drops every other one into the unclassified branch. An exit code and
- * a `true`/`false` are the same in every locale.
+ * A successful exit finds a Git directory. A failed probe runs in the C locale so
+ * its absence diagnostic can be distinguished from an unreadable repository.
  */
 export const bareCheckArgs = () => ["git", "rev-parse", "--is-bare-repository"];
 
-/**
- * Why the repository could not be read, from the bare check's outcome. Exiting non-zero means git
- * found no repository at all; exiting cleanly means it found one whose working tree is not here,
- * which covers both a bare repository and the inside of a `.git` directory.
- */
+/** The caller fixes the probe's locale so only Git's explicit absence diagnostic allows fallback. */
 export const classifyRepoFailure = (bareCheck: {
   exitCode: number;
-}): RepoFailure => (bareCheck.exitCode === 0 ? "bare-repo" : "not-a-repo");
+  stderr: string;
+}): RepoFailure => {
+  if (bareCheck.exitCode === 0) {
+    return "bare-repo";
+  }
+
+  return bareCheck.stderr.startsWith("fatal: not a git repository")
+    ? "not-a-repo"
+    : "other";
+};
 
 /**
  * The line the user sees. `detail` is git's own stderr, used only by `other`, where stet has

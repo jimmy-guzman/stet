@@ -15,6 +15,8 @@ To open any file without the tree, press `ctrl-p`. It opens a fuzzy search over 
 
 ![The go-to-file overlay fuzzy-matching paths across the repo](/screenshots/go-to-file.png)
 
+When you open a plain folder, the tree and `ctrl-p` list files under that folder. Both skip `.git` entries.
+
 ## Find in the viewer
 
 Press `/` to search in the open file. `n` and `N` move to the next and previous match. A counter shows your position, and `esc` clears the search.
@@ -23,12 +25,15 @@ Press `/` to search in the open file. `n` and `N` move to the next and previous 
 
 ## Search file contents
 
-Press `ctrl-f` to open the project search pane. The results are grouped by file, with highlighted lines around each match. A glob is a path pattern with wildcards, such as `*.ts`.
+Press `ctrl-f` to search file contents. Results are grouped by file, with highlighted lines around each match. Press `ctrl-x` to toggle case sensitivity.
+
+When you browse a plain folder, search matches literal text and skips symlinks, binary files, and files larger than 1 MB.
+
+Git sessions offer these additional controls. A glob is a path pattern with wildcards, such as `*.ts`.
 
 | Control      | Action                                              |
 | ------------ | --------------------------------------------------- |
 | `ctrl-r`     | toggle regular-expression matching                  |
-| `ctrl-x`     | toggle case sensitivity                             |
 | filter field | include or exclude globs, such as `src/ !*.test.ts` |
 | `ctrl-g`     | search changed files or the whole tree              |
 | `ctrl-o`     | choose a diff scope without leaving the pane        |
@@ -39,6 +44,6 @@ Open a match to go to its file. stet keeps the query and the results, so `ctrl-f
 
 ## Follow recent activity
 
-While the agent works, stet marks the files that changed recently. Press `.` to go to the most recently changed file. The mark beside a file fades as the change ages, so the brightest mark is the newest.
+In a Git session, stet marks the files that changed recently. Press `.` to go to the most recently changed file. The mark beside a file fades as the change ages, so the brightest mark is the newest.
 
 ![The repository tree marking three just-changed files, each dot dimmer as its change ages](/screenshots/recent-activity.png)

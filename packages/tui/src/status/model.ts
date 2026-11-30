@@ -15,7 +15,10 @@ export interface StatusBarActivity {
 // One tag per lifecycle, not per feature: a failed worktree list retries by reopening the picker,
 // A failed switch retries by switching, so they must not clear each other (browsing the picker
 // Cannot be allowed to retire an unretried switch error).
-export type StatusAlertSource = "worktree-list" | "worktree-switch";
+export type StatusAlertSource =
+  | "folder-read"
+  | "worktree-list"
+  | "worktree-switch";
 
 /**
  * An unresolved problem the user has not been told about anywhere else, held until its own source

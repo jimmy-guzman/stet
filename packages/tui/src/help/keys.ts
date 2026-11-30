@@ -38,7 +38,7 @@ const KEY_HELP_GROUPS: {
       {
         actions: ["switch-pane"],
         description:
-          "switch focus between the tree and viewer; the search pane's tab cycles its fields",
+          "switch panes. In search, Tab cycles query, filter (Git only), and results",
       },
       { actions: ["open"], description: "open a file or toggle a folder" },
       {
@@ -47,7 +47,7 @@ const KEY_HELP_GROUPS: {
       },
       {
         actions: ["go-to-file"],
-        description: "go to file: fuzzy-search the whole repo",
+        description: "go to file: fuzzy-search files in the tree",
       },
       {
         actions: ["latest-file"],
@@ -64,7 +64,7 @@ const KEY_HELP_GROUPS: {
       },
       {
         actions: ["search"],
-        description: "project search pane; regex/case/scope/glob toggles",
+        description: "search file contents",
       },
       {
         actions: ["toggle-view"],
@@ -181,7 +181,7 @@ const KEY_HELP_GROUPS: {
       },
       {
         actions: ["help"],
-        description: "show all keybindings and the marks legend",
+        description: "show shortcuts and, in Git sessions, the marks legend",
       },
       { actions: ["quit"], description: "quit (confirm with y)" },
     ],
@@ -189,14 +189,32 @@ const KEY_HELP_GROUPS: {
   },
 ];
 
+const gitOnly = new Set<KeyActionId>([
+  "latest-file",
+  "toggle-view",
+  "scope",
+  "worktrees",
+  "changes-only",
+]);
+
+const folderDescriptions: Partial<Record<KeyActionId, string>> = {
+  "go-to-file": "go to file: fuzzy-search this folder",
+  help: "show keyboard shortcuts",
+  search: "search this folder for text",
+  "switch-pane": "switch panes. In search, Tab cycles query and results",
+};
+
 /**
  * @returns The help groups with each row's combo column rendered from the live registry: the
  *   primary (first) combo of each referenced action, deduped and joined `g / G` style. Rows whose
  *   actions are all unbound are dropped.
  */
-export const keyHelpGroups = () =>
+export const keyHelpGroups = (folderMode = false) =>
   KEY_HELP_GROUPS.map((group) => ({
     entries: group.entries
+      .filter(
+        (entry) => !folderMode || !entry.actions.some((id) => gitOnly.has(id))
+      )
       .map((entry) => ({
         combo: joinCombos([
           ...new Set(
@@ -205,7 +223,9 @@ export const keyHelpGroups = () =>
               .filter((text): text is string => text !== undefined)
           ),
         ]),
-        description: entry.description,
+        description: folderMode
+          ? (folderDescriptions[entry.actions[0]] ?? entry.description)
+          : entry.description,
         ids: entry.actions,
       }))
       .filter((entry) => entry.combo !== ""),

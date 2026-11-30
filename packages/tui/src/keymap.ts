@@ -107,7 +107,7 @@ const handleHelpDialog: KeyStep = ({ key }) => {
 
   if (key.name === "escape" || key.name === "?" || key.name === "q") {
     state.setHelpDialogOpen(false);
-  } else if (key.name === "tab") {
+  } else if (key.name === "tab" && !state.folderMode()) {
     state.setHelpView(state.helpView() === "keys" ? "marks" : "keys");
   }
 
@@ -345,7 +345,12 @@ const handleSearchChrome: KeyStep = ({ key }) => {
   if (key.name === "tab") {
     // The focused input would swallow the tab as text otherwise.
     key.preventDefault();
-    const order = ["query", "glob", "results"] as const;
+
+    const order: readonly ReturnType<typeof state.searchFocus>[] =
+      state.folderMode()
+        ? (["query", "results"] as const)
+        : (["query", "glob", "results"] as const);
+
     const step = key.shift ? -1 : 1;
     const at = order.indexOf(state.searchFocus());
     state.setSearchFocus(
@@ -860,6 +865,12 @@ const handleSelectedFile = (
 const handleFileView: KeyStep = (ctx) => {
   if (!fileViewShowing()) {
     return false;
+  }
+
+  if (ctx.pressed("toggle-view") && state.folderMode()) {
+    state.notify("Diffs need a Git working tree");
+
+    return true;
   }
 
   const selectedPath = state.selectedPath();

@@ -1,9 +1,9 @@
 ---
 title: Keybindings
-description: Each stet shortcut that you can rebind, grouped by what it acts on. Press ? in the app for the same list.
+description: Each stet shortcut that you can rebind, grouped by what it acts on. Press ? in the app for the shortcuts available in the current mode.
 ---
 
-You can do everything in stet with the keyboard. Press `?` at any time to see this list in the app. Overlays (pickers, menus, and the quit confirmation) show their own keys in a hint row at their bottom edge. This page does not repeat those keys.
+You can do everything in stet with the keyboard. Press `?` to see shortcuts for the current mode. The marks legend is available in Git sessions. Overlays (pickers, menus, and the quit confirmation) show their own keys in a hint row at their bottom edge. This page does not repeat those keys.
 
 {/* GENERATED-KEYS: edit src/help/keys.ts then run bun run gen:keys */}
 
@@ -15,10 +15,10 @@ You can do everything in stet with the keyboard. Press `?` at any time to see th
 | `h` | collapse an open folder or focus its parent | `collapse` |
 | `l` | expand a closed folder or focus the next item | `expand` |
 | `h / l` | scroll long lines in the viewer | `scroll-left`, `scroll-right` |
-| `tab` | switch focus between the tree and viewer; the search pane's tab cycles its fields | `switch-pane` |
+| `tab` | switch panes. In search, Tab cycles query, filter (Git only), and results | `switch-pane` |
 | `enter` | open a file or toggle a folder | `open` |
 | `home / end` | jump to first / last tree item | `first-item`, `last-item` |
-| `ctrl-p` | go to file: fuzzy-search the whole repo | `go-to-file` |
+| `ctrl-p` | go to file: fuzzy-search files in the tree | `go-to-file` |
 | `.` | jump to the most recently changed file | `latest-file` |
 
 ## Viewer
@@ -26,7 +26,7 @@ You can do everything in stet with the keyboard. Press `?` at any time to see th
 | Key | Action | Rebind id |
 | --- | --- | --- |
 | `/` | find in the viewer; n/N cycle matches, esc clears | `find` |
-| `ctrl-f` | project search pane; regex/case/scope/glob toggles | `search` |
+| `ctrl-f` | search file contents | `search` |
 | `v` | toggle diff ↔ full file view for a changed file | `toggle-view` |
 | `z` | fold / unfold the region at the caret | `fold` |
 | `x` | toggle long-line wrap in the viewer | `toggle-wrap` |
@@ -66,7 +66,7 @@ You can do everything in stet with the keyboard. Press `?` at any time to see th
 | `o` | open in GUI / IDE (renderer stays live, --ide template) | `open-ide` |
 | `O` | open externally in the OS default app (images, PDFs, binaries) | `open-external` |
 | `Shift+F10` | context menu for the focused row or caret (or right-click) | `context-menu` |
-| `?` | show all keybindings and the marks legend | `help` |
+| `?` | show shortcuts and, in Git sessions, the marks legend | `help` |
 | `q` | quit (confirm with y) | `quit` |
 
 {/* /GENERATED-KEYS */}
@@ -108,13 +108,13 @@ Keys in overlays (pickers, menus, the quit confirmation, and the search pane) an
 You can also use the mouse:
 
 - Click a file to open it, a folder to expand or collapse it, or a viewer line to move the caret there.
-- Click items in the overlays and the search pane. Click the search pane's query or filter field to type in it.
+- Click items in the overlays and the search pane. Click the search query or the Git search filter to type in it.
 - Move the pointer over a list in an overlay to move its highlight. In the theme switcher, this previews the theme live.
 - Click outside an overlay to close it. The theme switcher then goes back to the theme you had before. The quit confirmation stays open until you answer it.
 - Click a pane to focus it. The wheel scrolls the pane under the pointer. In the viewer, `Shift` and the wheel scroll long lines sideways.
 - Drag the scrollbar of the tree or of the search results to scroll it.
 - Drag the divider between the tree and the viewer to resize the tree. Double-click it to reset the size.
-- Click the repository or branch in the header to open the worktree picker. Click the scope, or a commit's subject, to open the scope picker. Click the changed count to toggle the changes-only filter.
+- In Git sessions, click the repository or branch in the header to open the worktree picker. Click the scope, or a commit's subject, to open the scope picker. Click the changed count to toggle the changes-only filter.
 - Click a hint in the status bar to do what it names, such as `? help`. Click the recent file to open it.
 - Click the viewer's line counts (`+12 -3`) to switch between the diff and the full file.
 - Use the back and forward side buttons of your mouse to move through the viewer history, as `<` and `>` do.

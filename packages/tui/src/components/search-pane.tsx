@@ -166,10 +166,30 @@ const selectNearest = (index: number) => {
   }
 };
 
+const searchArea = () => {
+  if (state.folderMode()) {
+    return "across this folder";
+  }
+
+  return state.searchScope() === "changed"
+    ? `in ${scopeLabel()} · ctrl-g for the whole repo`
+    : "across the whole repo";
+};
+
+const searchHint = () => {
+  if (state.searchFocus() === "results") {
+    return "⏎ open · e editor · y copy · h/l fold · g/G ends · esc";
+  }
+
+  return state.folderMode()
+    ? "⏎ open · ↓ results · ctrl-x case · esc"
+    : "⏎ open · ↓ results · ctrl-r regex · ctrl-x case · ctrl-g repo · ctrl-o scope · esc";
+};
+
 /**
  * The full-view project search pane: it swaps in for the file view inside the Viewer
- * (`mainView === "search"`). Chrome rows (query, filter, summary, footer) are fixed-height in every
- * state, so idle/searching/ready/ error swaps never shift layout; the results band windows over the
+ * (`mainView === "search"`). The query, summary, footer, and Git-only filter each reserve one row,
+ * so search status changes leave the results band in place. The band windows over the
  * flat `searchItems` list, one terminal row per item.
  */
 export const SearchPane = () => {
@@ -198,7 +218,9 @@ export const SearchPane = () => {
     }
 
     if (status === "error") {
-      return `${levelGlyph("error")} search failed · check the pattern`;
+      return state.folderMode()
+        ? `${levelGlyph("error")} search failed · check the folder`
+        : `${levelGlyph("error")} search failed · check the pattern`;
     }
 
     return state.searchResults().length === 0 ? "no matches" : summary();
@@ -383,14 +405,16 @@ export const SearchPane = () => {
             onSubmit={submit}
           />
         </box>
-        <ActionText
-          label={toggleCell(state.searchRegex(), ".*")}
-          fg={toggleColor(state.searchRegex())}
-          onPress={() => {
-            state.toggleSearchRegex();
-          }}
-        />
-        <text> </text>
+        <Show when={!state.folderMode()}>
+          <ActionText
+            label={toggleCell(state.searchRegex(), ".*")}
+            fg={toggleColor(state.searchRegex())}
+            onPress={() => {
+              state.toggleSearchRegex();
+            }}
+          />
+          <text> </text>
+        </Show>
         <ActionText
           label={toggleCell(state.searchCaseSensitive(), "Aa")}
           fg={toggleColor(state.searchCaseSensitive())}
@@ -399,34 +423,36 @@ export const SearchPane = () => {
           }}
         />
       </box>
-      <box
-        height={1}
-        flexDirection="row"
-        paddingLeft={1}
-        paddingRight={1}
-        backgroundColor={theme.colors.surface.panel}
-      >
-        <text fg={theme.colors.text.muted}>{"in "}</text>
-        <box flexGrow={1} onMouseDown={focusField("glob")}>
-          <input
-            ref={(el: InputRenderable) => {
-              el.value = state.searchGlob();
+      <Show when={!state.folderMode()}>
+        <box
+          height={1}
+          flexDirection="row"
+          paddingLeft={1}
+          paddingRight={1}
+          backgroundColor={theme.colors.surface.panel}
+        >
+          <text fg={theme.colors.text.muted}>{"in "}</text>
+          <box flexGrow={1} onMouseDown={focusField("glob")}>
+            <input
+              ref={(el: InputRenderable) => {
+                el.value = state.searchGlob();
+              }}
+              focused={focusIn("glob")}
+              width="100%"
+              placeholder="src/ *.ts !*.test.ts"
+              {...inputColors}
+              onInput={onGlobInput}
+              onSubmit={submit}
+            />
+          </box>
+          <ActionText
+            label={`[${scopeLabel()}]`}
+            onPress={() => {
+              state.toggleSearchScope();
             }}
-            focused={focusIn("glob")}
-            width="100%"
-            placeholder="src/ *.ts !*.test.ts"
-            {...inputColors}
-            onInput={onGlobInput}
-            onSubmit={submit}
           />
         </box>
-        <ActionText
-          label={`[${scopeLabel()}]`}
-          onPress={() => {
-            state.toggleSearchScope();
-          }}
-        />
-      </box>
+      </Show>
       <box height={1} paddingLeft={1} paddingRight={1}>
         <text fg={statusColor()}>
           {truncate(statusText(), Math.max(8, innerWidth() - 2))}
@@ -448,11 +474,7 @@ export const SearchPane = () => {
                   fallback={
                     <>
                       <text fg={theme.colors.text.muted}>{emptyText()}</text>
-                      <text fg={theme.colors.text.faint}>
-                        {state.searchScope() === "changed"
-                          ? `in ${scopeLabel()} · ctrl-g for the whole repo`
-                          : "across the whole repo"}
-                      </text>
+                      <text fg={theme.colors.text.faint}>{searchArea()}</text>
                     </>
                   }
                 >
@@ -599,12 +621,7 @@ export const SearchPane = () => {
         backgroundColor={theme.colors.surface.panel}
       >
         <text fg={theme.colors.text.muted}>
-          {truncate(
-            state.searchFocus() === "results"
-              ? "⏎ open · e editor · y copy · h/l fold · g/G ends · esc"
-              : "⏎ open · ↓ results · ctrl-r regex · ctrl-x case · ctrl-g repo · ctrl-o scope · esc",
-            Math.max(8, innerWidth() - 2)
-          )}
+          {truncate(searchHint(), Math.max(8, innerWidth() - 2))}
         </text>
       </box>
     </box>

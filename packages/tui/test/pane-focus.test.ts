@@ -78,7 +78,7 @@ test("tab in the search view cycles its fields and stays in the pane", () => {
     quit: () => {},
   });
 
-  // The search view owns `tab` for its own three fields, so the pane walk never starts here.
+  // The search view owns `tab` for its own focus cycle, so the pane walk never starts here.
   handle(key("tab"));
   expect(state.searchFocus()).toBe("glob");
   handle(key("tab"));

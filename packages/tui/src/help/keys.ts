@@ -47,7 +47,7 @@ const KEY_HELP_GROUPS: {
       },
       {
         actions: ["go-to-file"],
-        description: "go to file: fuzzy-search all files",
+        description: "go to file: fuzzy-search files in the tree",
       },
       {
         actions: ["latest-file"],

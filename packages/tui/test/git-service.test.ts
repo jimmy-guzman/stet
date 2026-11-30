@@ -15,9 +15,10 @@ import path from "node:path";
 
 import { Effect, Layer } from "effect";
 
+import type { DiffScope } from "@/cli";
 import { emptyTreeForFormat } from "@/git/repo";
 import { Git, GitLive } from "@/git/service";
-import { ProcessLive } from "@/process";
+import { Process, ProcessLive } from "@/process";
 import { stripGitEnv } from "@/utils/env";
 
 import { createFixtureRepo, runGit } from "./helpers";
@@ -30,6 +31,113 @@ const revParse = (repo: string, ref: string) =>
     encoding: "utf-8",
     env: stripGitEnv(process.env),
   }).trim();
+
+const compareWhile = async (
+  root: string,
+  scope: DiffScope,
+  change: () => void,
+  {
+    at = "--quiet",
+    acceptBaseline,
+  }: { at?: string; acceptBaseline?: () => boolean } = {}
+) => {
+  // Interleave the competing write while still running real Git commands.
+  const interleavedProcess = Layer.effect(
+    Process,
+    Process.use((actual) =>
+      Effect.succeed({
+        run: (command, cwd, options) => {
+          const run = actual.run(command, cwd, options);
+
+          return command.includes(at)
+            ? Effect.sync(change).pipe(Effect.andThen(run))
+            : run;
+        },
+      })
+    )
+  ).pipe(Layer.provide(ProcessLive));
+
+  return await Effect.runPromise(
+    Git.use((git) =>
+      git.pathHasChanges(root, scope, "a.txt", acceptBaseline)
+    ).pipe(Effect.provide(GitLive.pipe(Layer.provide(interleavedProcess))))
+  );
+};
+
+test("the path check survives staging a different file", async () => {
+  const root = createFixtureRepo("git-per-path-stage-", {
+    "a.txt": "old a\n",
+    "b.txt": "old b\n",
+  });
+
+  writeFileSync(path.join(root, "a.txt"), "new a\n");
+  writeFileSync(path.join(root, "b.txt"), "new b\n");
+
+  const changed = await compareWhile(root, allScope, () => {
+    runGit(root, ["add", "b.txt"]);
+  });
+
+  expect(changed).toBe(true);
+});
+
+test("the path check discards a comparison against a moved base ref", async () => {
+  const root = createFixtureRepo("git-per-path-ref-", { "a.txt": "old a\n" });
+
+  runGit(root, ["branch", "compare"]);
+  writeFileSync(path.join(root, "a.txt"), "new a\n");
+  runGit(root, ["add", "a.txt"]);
+  runGit(root, ["commit", "-m", "alternate base"]);
+  const alternate = revParse(root, "HEAD");
+
+  runGit(root, ["checkout", "--detach", "compare"]);
+
+  const changed = await compareWhile(
+    root,
+    { kind: "all", ref: "compare" },
+    () => {
+      runGit(root, ["branch", "-f", "compare", alternate]);
+    }
+  );
+
+  expect(changed).toBeUndefined();
+});
+
+test("the path check discards a comparison when the selected index entry changes", async () => {
+  const root = createFixtureRepo("git-per-path-index-", { "a.txt": "old a\n" });
+
+  writeFileSync(path.join(root, "a.txt"), "new a\n");
+
+  const changed = await compareWhile(
+    root,
+    { kind: "staged", ref: "HEAD" },
+    () => {
+      runGit(root, ["add", "a.txt"]);
+    }
+  );
+
+  expect(changed).toBeUndefined();
+});
+
+test("the path check rejects endpoints first read after leaving the visit", async () => {
+  const root = createFixtureRepo("git-per-path-late-baseline-", {
+    "a.txt": "old a\n",
+  });
+
+  writeFileSync(path.join(root, "a.txt"), "new a\n");
+  let visitActive = true;
+
+  const changed = await compareWhile(
+    root,
+    { kind: "staged", ref: "HEAD" },
+    () => {
+      visitActive = false;
+      runGit(root, ["add", "a.txt"]);
+    },
+    { acceptBaseline: () => visitActive, at: ":a.txt" }
+  );
+
+  expect(changed).toBeUndefined();
+});
 
 test("Git.loadModel reports a modified file with churn counts", async () => {
   const repo = createFixtureRepo("git-service-modified-", { "a.txt": "one\n" });
@@ -415,6 +523,7 @@ test("Git.repoContext resolves the repo root, main worktree, and empty tree", as
 
   expect(context).toEqual({
     emptyTree: emptyTreeForFormat("sha1"),
+    objectFormat: "sha1",
     mainWorktreePath: repo,
     repoRoot: repo,
   });

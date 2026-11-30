@@ -17,6 +17,7 @@ import { registerClipboard } from "@/clipboard/registry";
 import { File, FileLive } from "@/file/service";
 import type { ChangedFile, GitModel } from "@/git/model";
 import { emptyTreeForFormat } from "@/git/repo";
+import type { GitObjectFormat } from "@/git/repo";
 import { Git, GitLive } from "@/git/service";
 import { defaultExpandedDirectories, expandAncestorsForPath } from "@/git/tree";
 import type { FileTreeRow } from "@/git/tree";
@@ -115,7 +116,8 @@ export const loadBinaryMeta = async (
 export const seedState = (
   model: GitModel,
   scope: DiffScope,
-  emptyTree = emptyTreeForFormat("sha1")
+  emptyTree = emptyTreeForFormat("sha1"),
+  objectFormat: GitObjectFormat = "sha1"
 ) => {
   const selected = model.changed[0]?.path ?? model.repoFiles[0]?.path;
 
@@ -145,6 +147,7 @@ export const seedState = (
     state.setMainWorktreePath(model.repoRoot);
     // Most fixture repos are a plain `git init`; a SHA-256 one passes its own.
     state.setEmptyTree(emptyTree);
+    state.setObjectFormat(objectFormat);
     state.setCurrentWorktreeDeleted(false);
     state.setLastChange(Date.now());
     state.seedNav(selected);

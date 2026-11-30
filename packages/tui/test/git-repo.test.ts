@@ -32,6 +32,7 @@ describe("parseRepoContext", () => {
   test("reads the repo root and strips /.git off the common dir", () => {
     expect(parseRepoContext("/repo\n/repo/.git\nsha1\n")).toEqual({
       emptyTree: SHA1_EMPTY_TREE,
+      objectFormat: "sha1",
       mainWorktreePath: "/repo",
       repoRoot: "/repo",
     });
@@ -50,6 +51,7 @@ describe("parseRepoContext", () => {
       parseRepoContext("/repo/.worktrees/feature\n/repo/.git\nsha1\n")
     ).toEqual({
       emptyTree: SHA1_EMPTY_TREE,
+      objectFormat: "sha1",
       mainWorktreePath: "/repo",
       repoRoot: "/repo/.worktrees/feature",
     });
@@ -60,6 +62,7 @@ describe("parseRepoContext", () => {
   test("falls back to the repo root when the common dir is elsewhere", () => {
     expect(parseRepoContext("/repo\n/elsewhere/store\nsha1\n")).toEqual({
       emptyTree: SHA1_EMPTY_TREE,
+      objectFormat: "sha1",
       mainWorktreePath: "/repo",
       repoRoot: "/repo",
     });

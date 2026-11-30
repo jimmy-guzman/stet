@@ -54,6 +54,41 @@ describe("textContent", () => {
 });
 
 describe("classifyFileBytes", () => {
+  test("fingerprints bytes that the plain preview omits", () => {
+    const preview = "plain line\n".repeat(MAX_FILE_LINES);
+    const options = { fingerprint: true, full: false };
+    const encoder = new TextEncoder();
+
+    const first = classifyFileBytes(
+      encoder.encode(`${preview}tail\n`),
+      options
+    );
+
+    const newline = classifyFileBytes(
+      encoder.encode(`${preview}tail`),
+      options
+    );
+
+    const tail = classifyFileBytes(
+      encoder.encode(`${preview}new tail\n`),
+      options
+    );
+
+    if (
+      first.kind !== "text" ||
+      newline.kind !== "text" ||
+      tail.kind !== "text"
+    ) {
+      throw new Error("expected plain text snapshots");
+    }
+
+    expect(newline.content).toBe(first.content);
+    expect(tail.content).toBe(first.content);
+    expect(first.fingerprint).toBeDefined();
+    expect(newline.fingerprint).not.toBe(first.fingerprint);
+    expect(tail.fingerprint).not.toBe(first.fingerprint);
+  });
+
   test("flags bytes with a NUL in the first 8000 as binary", () => {
     expect(
       classifyFileBytes(new Uint8Array([0x89, 0x50, 0x00, 0x47]), {

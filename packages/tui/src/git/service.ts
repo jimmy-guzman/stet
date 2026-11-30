@@ -1,3 +1,4 @@
+import { lstat } from "node:fs/promises";
 import path from "node:path";
 
 import { Context, Effect, Layer } from "effect";
@@ -27,6 +28,7 @@ import {
   assembleChanged,
   assembleModel,
   diffArgs,
+  includesUntracked,
   nameStatusArgs,
   numstatArgs,
   parseRepoFiles,
@@ -49,7 +51,7 @@ import {
   repoContextArgs,
   repoFailureMessage,
 } from "./repo";
-import type { RepoContext } from "./repo";
+import type { GitObjectFormat, RepoContext } from "./repo";
 import { parseSearchOutput, searchArgs } from "./search";
 import type { SearchMatch, SearchOptions } from "./search";
 import {
@@ -89,8 +91,15 @@ export class Git extends Context.Service<
     readonly fileDiff: (
       repoRoot: string,
       scope: DiffScope,
-      file: ChangedFile
+      file: ChangedFile,
+      format?: GitObjectFormat
     ) => Effect.Effect<DiffInput, GitError>;
+    readonly pathHasChanges: (
+      repoRoot: string,
+      scope: DiffScope,
+      path: string,
+      acceptBaseline?: () => boolean
+    ) => Effect.Effect<boolean | undefined, GitError>;
     readonly gitDir: (repoRoot: string) => Effect.Effect<string, GitError>;
     /** The SHA HEAD points at, or `undefined` on a commitless repo (an unborn HEAD). */
     readonly headRef: (
@@ -193,12 +202,17 @@ export const GitLive = Layer.effect(
     const fetchSide = (
       repoRoot: string,
       side: PatchSide,
-      worktreePath: string
+      worktreePath: string,
+      format?: GitObjectFormat
     ): Effect.Effect<SideContent, CommandError> => {
       if (side.kind === "git") {
         return process
           .run(["git", "show", side.spec], repoRoot)
-          .pipe(Effect.map((result) => classifySideBytes(result.stdoutBytes)));
+          .pipe(
+            Effect.map((result) =>
+              classifySideBytes(result.stdoutBytes, format)
+            )
+          );
       }
 
       if (side.kind === "worktree") {
@@ -208,6 +222,147 @@ export const GitLive = Layer.effect(
       }
 
       return Effect.succeed({ kind: "text", text: "" });
+    };
+
+    const worktreeContentChanged = (
+      root: string,
+      scope: DiffScope,
+      filePath: string
+    ) => {
+      const original =
+        scope.kind === "unstaged" ? `:${filePath}` : `${scope.ref}:${filePath}`;
+
+      return Effect.tryPromise(
+        async () => await lstat(path.join(root, filePath))
+      ).pipe(
+        Effect.flatMap((stat) =>
+          stat.isFile()
+            ? Effect.all(
+                [
+                  process.run(["git", "rev-parse", "--verify", original], root),
+                  process.run(["git", "hash-object", "--", filePath], root),
+                ],
+                { concurrency: "unbounded" }
+              ).pipe(Effect.map(([old, next]) => old.stdout !== next.stdout))
+            : Effect.succeed(true)
+        ),
+        Effect.orElseSucceed(() => true)
+      );
+    };
+
+    // Track only the entries this file's comparison can use. Worktree diffs
+    // also consult the index to tell a tracked file from an untracked one.
+    const pathComparisonObjects = (
+      root: string,
+      scope: DiffScope,
+      filePath: string
+    ) => {
+      const { oldSide, newSide } = fileDiffSides(scope, {
+        kind: "modified",
+        path: filePath,
+      });
+
+      const specs = new Set<string>();
+
+      if (oldSide.kind === "git") {
+        specs.add(oldSide.spec);
+      }
+
+      specs.add(newSide.kind === "git" ? newSide.spec : `:${filePath}`);
+
+      return Effect.forEach(
+        specs,
+        (spec) =>
+          process
+            .run(
+              ["git", "rev-parse", "--verify", "--end-of-options", spec],
+              root,
+              { allowedExitCodes: [0, 128] }
+            )
+            .pipe(
+              Effect.map(({ exitCode, stdout }) =>
+                exitCode === 0 ? stdout.trim() : ""
+              )
+            ),
+        { concurrency: "unbounded" }
+      );
+    };
+
+    const pathHasChanges = (
+      root: string,
+      scope: DiffScope,
+      filePath: string
+    ) => {
+      const [, ...args] = diffArgs(scope);
+
+      const trackedChange = process
+        .run(
+          [
+            "git",
+            "--literal-pathspecs",
+            ...args,
+            "--quiet",
+            "--no-textconv",
+            "--",
+            filePath,
+          ],
+          root,
+          { allowedExitCodes: [0, 1] }
+        )
+        .pipe(Effect.map(({ exitCode }) => exitCode === 1));
+
+      if (!includesUntracked(scope)) {
+        return trackedChange;
+      }
+
+      return process
+        .run(
+          [
+            "git",
+            "--literal-pathspecs",
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            filePath,
+          ],
+          root
+        )
+        .pipe(
+          Effect.flatMap(({ stdout }) => {
+            if (stdout !== "") {
+              return Effect.succeed(true);
+            }
+
+            // Leave filtered worktree comparisons to the normal refresh. A
+            // speculative reopen check must never invoke a user's clean driver.
+            return process
+              .run(["git", "check-attr", "-z", "--all", "--", filePath], root)
+              .pipe(
+                Effect.flatMap(({ stdout: attributes }) => {
+                  const hasFilter = attributes
+                    .split("\0")
+                    .some(
+                      (field, index) => index % 3 === 1 && field === "filter"
+                    );
+
+                  if (hasFilter) {
+                    return Effect.undefined;
+                  }
+
+                  return trackedChange.pipe(
+                    // With index refresh disabled, a stat mismatch alone can signal a change.
+                    Effect.flatMap((changed) =>
+                      changed
+                        ? worktreeContentChanged(root, scope, filePath)
+                        : Effect.succeed(false)
+                    )
+                  );
+                })
+              );
+          })
+        );
     };
 
     return {
@@ -267,7 +422,7 @@ export const GitLive = Layer.effect(
       // Invocation survives only as the fallback for sides an in-process diff
       // Can't reproduce faithfully (submodules, eol conversion, oversized files)
       // Or can't bound (a worst-case diff cost over budget).
-      fileDiff: (repoRoot, scope, file) => {
+      fileDiff: (repoRoot, scope, file, format = "sha1") => {
         if (file.kind === "untracked") {
           return process
             .run(untrackedDiffArgs(file.path), repoRoot, {
@@ -291,6 +446,7 @@ export const GitLive = Layer.effect(
               .run(
                 [
                   ...diffArgs(scope),
+                  "--full-index",
                   "--",
                   ...(file.oldPath === undefined
                     ? [file.path]
@@ -303,33 +459,50 @@ export const GitLive = Layer.effect(
           )
         );
 
+        const fallback = pathspecDiff.pipe(
+          Effect.map(({ stdout: patch }): DiffInput => ({ patch }))
+        );
+
         const { newSide, oldSide } = fileDiffSides(scope, file);
 
         return Effect.all(
           [
-            fetchSide(repoRoot, oldSide, file.path),
+            fetchSide(repoRoot, oldSide, file.path, format),
             fetchSide(repoRoot, newSide, file.path),
           ],
           { concurrency: "unbounded" }
         ).pipe(
-          Effect.map(([oldContent, newContent]) =>
-            buildDiffInput(file, oldContent, newContent)
-          ),
-          // A `git show` failure (submodule gitlink, ref gone mid-flight) falls
-          // Back to the pathspec diff; scoped to CommandError so nothing else is
-          // Swallowed into a fallback.
-          Effect.catchTag("CommandError", () =>
-            Effect.succeed<DiffInput | undefined>(undefined)
-          ),
-          Effect.flatMap((built) =>
-            built === undefined
-              ? pathspecDiff.pipe(
-                  Effect.map((result): DiffInput => ({ patch: result.stdout }))
-                )
-              : Effect.succeed(built)
-          )
+          // A failed side read still allows Git to produce the patch and name its original object.
+          Effect.catchTag("CommandError", () => Effect.undefined),
+          Effect.flatMap((sides) => {
+            const built =
+              sides === undefined ? undefined : buildDiffInput(file, ...sides);
+
+            return built === undefined ? fallback : Effect.succeed(built);
+          })
         );
       },
+      pathHasChanges: (root, scope, filePath, acceptBaseline) =>
+        // Let the live model settle range comparisons whose endpoints require Git's merge-base rules.
+        scope.kind !== "unstaged" && isRevisionRange(scope.ref)
+          ? Effect.undefined
+          : Effect.gen(function* observePathChange() {
+              const endpoints = pathComparisonObjects(root, scope, filePath);
+              const before = yield* endpoints;
+
+              // An asynchronously sampled baseline cannot prove what a departed
+              // visit was comparing when it displayed its plain file.
+              const changed =
+                acceptBaseline?.() === false
+                  ? undefined
+                  : yield* pathHasChanges(root, scope, filePath);
+
+              const after = changed === undefined ? before : yield* endpoints;
+
+              return before.every((object, index) => object === after[index])
+                ? changed
+                : undefined;
+            }).pipe(Effect.mapError(toGitError)),
       // The per-worktree git dir, absolute. In a linked worktree this resolves
       // Outside the worktree tree (to <main>/.git/worktrees/<name>), so the watcher
       // Watches it as a second root to catch staging/commit/checkout there.

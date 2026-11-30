@@ -5,7 +5,13 @@ import { imageMeta } from "./image-meta";
 import type { ImageMeta } from "./image-meta";
 
 export type FileContent =
-  | { kind: "text"; content: string; lineCount: number; truncated: boolean }
+  | {
+      kind: "text";
+      content: string;
+      lineCount: number;
+      truncated: boolean;
+      fingerprint?: bigint;
+    }
   | { kind: "binary"; bytes: number; image?: ImageMeta }
   | { kind: "missing" }
   | { kind: "too-large"; bytes: number };
@@ -16,6 +22,7 @@ export const MAX_FILE_LINES = 5000;
 export interface LoadFileContentOptions {
   full: boolean;
   gitSpec?: string;
+  fingerprint?: boolean;
 }
 
 // Local-file reads only; the File service intercepts the gitSpec (git show) path
@@ -67,7 +74,7 @@ export const loadFileContent = (
 export const loadFileContentAsync = async (
   repoRoot: string,
   path: string,
-  options: { full: boolean }
+  options: LoadFileContentOptions
 ): Promise<FileContent> => {
   const absolutePath = `${repoRoot}/${path}`;
 
@@ -77,7 +84,9 @@ export const loadFileContentAsync = async (
     // Git stores a symlink's content as its target path text, never the dereferenced
     // File, so a link to a dir/binary/missing target still reads as its one-line path.
     if (stat.isSymbolicLink()) {
-      return textContent(await readlink(absolutePath), options.full);
+      const target = await readlink(absolutePath);
+
+      return fingerprintedText(target, target, options);
     }
 
     if (!stat.isFile()) {
@@ -98,7 +107,7 @@ export const loadFileContentAsync = async (
 // File service's git-show path, so deleted binaries are caught before decoding.
 export const classifyFileBytes = (
   bytes: Uint8Array,
-  options: { full: boolean }
+  options: LoadFileContentOptions
 ): FileContent => {
   if (bytes.byteLength > MAX_FILE_BYTES && !options.full) {
     return { bytes: bytes.byteLength, kind: "too-large" };
@@ -108,7 +117,19 @@ export const classifyFileBytes = (
     return { bytes: bytes.byteLength, image: imageMeta(bytes), kind: "binary" };
   }
 
-  return textContent(new TextDecoder().decode(bytes), options.full);
+  return fingerprintedText(new TextDecoder().decode(bytes), bytes, options);
+};
+
+const fingerprintedText = (
+  text: string,
+  raw: string | Uint8Array,
+  options: LoadFileContentOptions
+) => {
+  const content = textContent(text, options.full);
+
+  return options.fingerprint === true
+    ? { ...content, fingerprint: Bun.hash(raw) }
+    : content;
 };
 
 export const textContent = (content: string, full: boolean): FileContent => {

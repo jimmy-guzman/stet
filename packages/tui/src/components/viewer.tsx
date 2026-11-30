@@ -1,5 +1,15 @@
 import type { InputRenderable, MouseEvent } from "@opentui/core";
-import { batch, createEffect, Match, on, Show, Switch } from "solid-js";
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  on,
+  onCleanup,
+  Show,
+  Switch,
+} from "solid-js";
 
 import type { NavigableLine } from "@/diff/rows";
 import { state } from "@/state";
@@ -177,27 +187,115 @@ const emptyLocationText = () =>
     ? "this folder has no files yet"
     : "this repository has no files yet";
 
+const shouldHomeReopen = (
+  request: Position,
+  view: { showFileContent: boolean; diffBase: string | undefined },
+  activePlain: boolean,
+  changed: boolean | undefined
+) =>
+  !view.showFileContent &&
+  request.reopenBase !== undefined &&
+  request.reopenBase !== view.diffBase &&
+  (request.plainCheck === undefined || changed === true || activePlain);
+
 export const Viewer = () => {
   let findInputRef: InputRenderable | undefined;
+
+  const [checked, setChecked] = createSignal<{
+    probe: NonNullable<Position["plainCheck"]>;
+    changed: boolean | undefined;
+  }>();
+
+  const restore = createMemo(() => {
+    const view = state.activeDiffView();
+    const pending = state.pendingRestore();
+
+    const request =
+      pending ??
+      (view?.showFileContent === false ? state.plainReopen() : undefined);
+
+    return view !== undefined && request?.path === view.path
+      ? {
+          request,
+          view,
+          activePlain: pending === undefined && request.replayedPlain !== true,
+        }
+      : undefined;
+  });
+
+  const check = createMemo((): Position["plainCheck"] => {
+    const current = restore();
+
+    return current?.view.showFileContent === false
+      ? current.request.plainCheck
+      : undefined;
+  });
+
+  createEffect(() => {
+    const probe = check();
+
+    if (probe === undefined) {
+      return;
+    }
+
+    let current = true;
+
+    const complete = async () => {
+      const changed = await probe;
+
+      if (current) {
+        setChecked({ changed, probe });
+      }
+    };
+
+    void complete();
+    onCleanup(() => {
+      current = false;
+    });
+  });
 
   // Resolve the current request against the loaded view. Navigation replaces the
   // request, so completion cannot consume an older jump after a new one arrives.
   createEffect(() => {
-    const pending = state.pendingRestore();
+    const current = restore();
 
-    if (pending === undefined) {
+    if (current === undefined) {
       return;
     }
 
-    const view = state.diffView();
+    const { request, view, activePlain } = current;
+    const result = checked();
 
+    // Rendering uses the current diff immediately. Only the cursor decision
+    // needs the older comparison when the reopen came through a plain view.
     if (
-      view?.path !== pending.path ||
-      view.showFileContent !== state.showFileContent() ||
-      view.full !== state.fullContentPaths().has(pending.path)
+      !view.showFileContent &&
+      request.plainCheck !== undefined &&
+      result?.probe !== request.plainCheck
     ) {
       return;
     }
+
+    if (activePlain && result?.changed === false) {
+      state.setPlainReopen(undefined);
+
+      return;
+    }
+
+    const shouldReset = shouldHomeReopen(
+      request,
+      view,
+      activePlain,
+      result?.changed
+    );
+
+    const pending: Position & { path: string } = shouldReset
+      ? {
+          path: request.path,
+          cursorLine: undefined,
+          viewport: { scrollTop: 0, scrollX: 0 },
+        }
+      : request;
 
     const lines = state.navigableLines();
     const found = findRestoreIndex(lines, pending);
@@ -233,13 +331,28 @@ export const Viewer = () => {
     batch(() => {
       state.setCursorIndex(index);
       state.setViewerScrollTop(pending.viewport.scrollTop);
-      state.setViewerScrollX(pending.viewport.scrollX);
+      state.setViewerScrollX(
+        request.scrollXOverride ?? pending.viewport.scrollX
+      );
       state.setRevealRange(undefined);
 
       if (found !== -1 && pending.jump?.column !== undefined) {
         state.revealMatch(index, pending.jump.column - 1, pending.jump.length);
       }
 
+      state.setPlainReopen(
+        view.showFileContent &&
+          request.scrollXOverride === undefined &&
+          view.plainCheck !== undefined &&
+          request.reopenBase !== undefined
+          ? {
+              ...request,
+              plainCheck: view.plainCheck,
+              reopenBase: null,
+              replayedPlain: request.plainCheck !== undefined,
+            }
+          : undefined
+      );
       state.setPendingRestore(undefined);
     });
   });
@@ -249,7 +362,7 @@ export const Viewer = () => {
     const last = state.navigableLines().length - 1;
 
     if (state.cursorIndex() > last) {
-      state.setCursorRow(Math.max(0, last));
+      state.setCursorRow(Math.max(0, last), { preserveRestore: true });
     }
   });
 

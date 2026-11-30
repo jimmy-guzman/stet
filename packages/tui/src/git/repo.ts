@@ -9,7 +9,10 @@ export type RepoFailure =
   | "unsupported-git"
   | "other";
 
+export type GitObjectFormat = "sha1" | "sha256";
+
 export interface RepoContext {
+  objectFormat: GitObjectFormat;
   repoRoot: string;
   /**
    * The worktree holding the repository's real `.git`, resolved from the common dir. It lives
@@ -77,13 +80,13 @@ export const parseRepoContext = (stdout: string): RepoContext | undefined => {
     .map((line) => line.trim())
     .filter((line) => line !== "");
 
-  const [repoRoot, commonDir, objectFormat] = lines;
+  const [repoRoot, commonDir, format] = lines;
 
   if (
     lines.length !== 3 ||
     repoRoot === undefined ||
     commonDir === undefined ||
-    objectFormat === undefined
+    format === undefined
   ) {
     return undefined;
   }
@@ -91,14 +94,16 @@ export const parseRepoContext = (stdout: string): RepoContext | undefined => {
   if (
     !repoRoot.startsWith("/") ||
     !commonDir.startsWith("/") ||
-    objectFormat.startsWith("-")
+    format.startsWith("-")
   ) {
     return undefined;
   }
 
   const suffix = "/.git";
+  const objectFormat = format === "sha256" ? "sha256" : "sha1";
 
   return {
+    objectFormat,
     emptyTree: emptyTreeForFormat(objectFormat),
     mainWorktreePath: commonDir.endsWith(suffix)
       ? commonDir.slice(0, -suffix.length)

@@ -509,12 +509,7 @@ export const DiffView = () => {
     if (direction === "left" || direction === "right") {
       if (!wrap()) {
         const sign = direction === "right" ? 1 : -1;
-        setScrollX((previous) =>
-          Math.max(
-            0,
-            Math.min(previous + sign * delta * HORIZONTAL_STEP, maxScrollX())
-          )
-        );
+        state.scrollViewerX(sign * delta * HORIZONTAL_STEP);
       }
 
       return;

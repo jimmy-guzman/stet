@@ -483,6 +483,7 @@ const recordLeaving = (nav: NavState, leaving: Location | undefined) =>
         cursorSide: leaving.cursorSide,
         diffBase: leaving.diffBase,
         jump: leaving.jump,
+        scrollXOverride: leaving.scrollXOverride,
         viewport: leaving.viewport,
       });
 

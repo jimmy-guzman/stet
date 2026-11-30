@@ -461,6 +461,7 @@ test.each([{ input: "keyboard" }, { input: "wheel" }])(
 test.each([
   { visit: "Back", caret: "line 91" },
   { visit: "a direct diff reopen", caret: "line 90" },
+  { visit: "an interrupted reopen", caret: "line 90" },
   { visit: "a plain reopen", caret: "line 1" },
 ])(
   "horizontal scroll during $visit keeps the arriving caret and scroll offset",
@@ -495,7 +496,7 @@ test.each([
       } else {
         writeLines(root, body.with(89, `edit ${longLine}`));
 
-        if (visit === "a direct diff reopen") {
+        if (visit !== "a plain reopen") {
           await publishModel(root);
         }
 
@@ -506,6 +507,13 @@ test.each([
       app.mockInput.pressKey("l");
       const offset = state.viewerScrollX();
       expect(offset).toBeGreaterThan(0);
+
+      if (visit === "an interrupted reopen") {
+        state.selectFile("b.txt");
+        await app.settle("other file again", () => loaded("b.txt"));
+        expect(state.viewerScrollX()).toBe(0);
+        state.selectFile("a.txt");
+      }
 
       if (visit === "a plain reopen") {
         await app.settle("plain reopen", () => loaded("a.txt"));

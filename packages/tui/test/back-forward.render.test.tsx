@@ -53,43 +53,28 @@ describe("back / forward navigation", () => {
 
     try {
       await settleUntil(
-        "diff view",
-        () => state.cursorLineNumber() !== undefined,
-        5
-      );
-
-      // Open a.ts and move the cursor down inside it, away from the first change.
-      state.selectFile("src/a.ts");
-
-      await settleUntil(
-        "a.ts open",
-        (frame) =>
-          frame.includes("src/a.ts") && state.cursorLineNumber() !== undefined
-      );
-
-      const startLn = state.cursorLineNumber();
-      state.setFocusedPane("diff");
-      mockInput.pressKey("j");
-      await renderOnce();
-      mockInput.pressKey("j");
-
-      await settleUntil(
-        "cursor moved",
+        "a.ts open on the removed row",
         (frame) =>
           frame.includes("src/a.ts") &&
-          state.cursorLineNumber() !== undefined &&
-          state.cursorLineNumber() !== startLn
+          state.pendingRestore() === undefined &&
+          cursorLineContent() === "const line2 = 2"
       );
 
-      const movedLn = state.cursorLineNumber();
-      expect(movedLn).not.toBe(startLn);
+      state.setFocusedPane("diff");
+      mockInput.pressKey("j");
+      await settleUntil(
+        "caret on the added row",
+        () => cursorLineContent() === "const aChanged = true"
+      );
 
       // Jump away to b.ts (records a.ts's cursor on leave).
       state.selectFile("src/b.ts");
       await settleUntil(
         "b.ts open",
         (frame) =>
-          frame.includes("src/b.ts") && state.cursorLineNumber() !== undefined
+          frame.includes("src/b.ts") &&
+          state.pendingRestore() === undefined &&
+          cursorLineContent() === "const line2 = 2"
       );
 
       // Back returns to a.ts at the exact line we left.
@@ -98,15 +83,15 @@ describe("back / forward navigation", () => {
       await settleUntil(
         "back on a.ts",
         (frame) =>
-          frame.includes("src/a.ts") && state.cursorLineNumber() === movedLn
+          frame.includes("src/a.ts") &&
+          state.pendingRestore() === undefined &&
+          cursorLineContent() === "const aChanged = true"
       );
-
-      expect(state.cursorLineNumber()).toBe(movedLn);
 
       mockInput.pressKey("k");
       await settleUntil(
-        "caret moved after going back",
-        () => state.cursorLineNumber() !== movedLn
+        "caret back on the removed row",
+        () => cursorLineContent() === "const line2 = 2"
       );
       const reopenedLine = state.cursorLineNumber();
       const reopenedRow = cursorLineContent();
@@ -126,7 +111,9 @@ describe("back / forward navigation", () => {
       await settleUntil(
         "forward on b.ts",
         (frame) =>
-          frame.includes("src/b.ts") && state.cursorLineNumber() !== undefined
+          frame.includes("src/b.ts") &&
+          state.pendingRestore() === undefined &&
+          cursorLineContent() === "const line2 = 2"
       );
     } finally {
       renderer.destroy();

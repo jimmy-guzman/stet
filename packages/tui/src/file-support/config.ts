@@ -73,19 +73,6 @@ const stringList = (
     return undefined;
   }
 
-  if (field === "globs") {
-    try {
-      for (const pattern of items) {
-        const matcher = new Bun.Glob(pattern);
-        void matcher;
-      }
-    } catch {
-      issues.push(`file "${owner}": globs contains an invalid pattern`);
-
-      return undefined;
-    }
-  }
-
   return items;
 };
 

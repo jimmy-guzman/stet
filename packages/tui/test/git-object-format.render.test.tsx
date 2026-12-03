@@ -45,7 +45,7 @@ test("the app opens a commitless SHA-256 repository against its own empty tree",
   const scope = { kind: "all", ref: emptyTree } as const;
 
   seedState(await loadModel(repo, scope), scope, emptyTree, objectFormat);
-  state.setCliBaseRef("HEAD");
+  state.setLaunchBase((base) => ({ ...base, ref: "HEAD" }));
   state.setHeadUnborn(true);
 
   const { renderer, renderOnce, captureCharFrame } = await testRender(
@@ -86,7 +86,7 @@ test("the base returns to HEAD once a SHA-256 repository has its first commit", 
   const scope = { kind: "all", ref: emptyTree } as const;
 
   seedState(await loadModel(repo, scope), scope, emptyTree, objectFormat);
-  state.setCliBaseRef("HEAD");
+  state.setLaunchBase((base) => ({ ...base, ref: "HEAD" }));
   state.setHeadUnborn(true);
 
   const { renderer, renderOnce, captureCharFrame } = await testRender(

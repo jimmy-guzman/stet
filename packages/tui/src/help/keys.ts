@@ -125,7 +125,10 @@ const KEY_HELP_GROUPS: {
         actions: ["theme"],
         description: "theme switcher: filter, live-preview, apply",
       },
-      { actions: ["worktrees"], description: "switch to another git worktree" },
+      {
+        actions: ["worktrees"],
+        description: "switch to another git worktree or repository",
+      },
       {
         actions: ["changes-only"],
         description: "toggle changes-only filter for the tree",

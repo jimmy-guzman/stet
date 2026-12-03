@@ -85,7 +85,8 @@ test("folder mode browses, follows live edits, and opens a literal search match"
       frame.includes("esc close")
     );
 
-    expect(help).not.toContain("tab switch");
+    // Folder mode has no marks legend, so the footer offers no tab to move to.
+    expect(help).not.toContain("⇥");
     expect(help).not.toContain("marks legend");
     mockInput.pressEscape();
 

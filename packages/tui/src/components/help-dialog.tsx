@@ -6,7 +6,7 @@ import { state } from "@/state";
 import { theme } from "@/theme/context";
 
 import packageJson from "../../package.json";
-import { ActionText } from "./action-text";
+import { ActionText, tabLabel } from "./action-text";
 import { useLineMeasurer } from "./diff/line-measure";
 import { scrollboxBar } from "./scrollbar";
 
@@ -103,9 +103,8 @@ export const HelpDialog = () => {
         backgroundColor={theme.colors.surface.panel}
       >
         <box flexDirection="row">
-          {/* The active view is bracketed as well as brightened, so it reads under NO_COLOR. */}
           <ActionText
-            label={state.helpView() === "keys" ? "[keys]" : "keys"}
+            label={tabLabel("keys", state.helpView() === "keys")}
             fg={tabTone("keys")}
             onPress={() => {
               state.setHelpView("keys");
@@ -116,7 +115,7 @@ export const HelpDialog = () => {
               {" · "}
             </text>
             <ActionText
-              label={state.helpView() === "marks" ? "[marks]" : "marks"}
+              label={tabLabel("marks", state.helpView() === "marks")}
               fg={tabTone("marks")}
               onPress={() => {
                 state.setHelpView("marks");
@@ -178,7 +177,9 @@ export const HelpDialog = () => {
         backgroundColor={theme.colors.surface.panel}
       >
         <text fg={theme.colors.text.muted}>
-          {state.folderMode() ? "esc close" : "esc close · tab switch"}
+          {state.folderMode()
+            ? "esc close"
+            : `⇥ ${state.helpView() === "keys" ? "marks" : "keys"} · esc close`}
         </text>
       </box>
     </box>

@@ -31,6 +31,10 @@ export const UserConfigSchema = Schema.Struct({
   // Values are a combo, a list of combos, or false; `resolveKeybindings`
   // Validates them against the action registry.
   keybindings: Schema.optionalKey(RawRegistry),
+  // Directories whose immediate child repositories the `w` picker offers beside the worktrees.
+  repos: Schema.optionalKey(
+    Schema.Struct({ roots: Schema.optionalKey(Schema.Array(Schema.String)) })
+  ),
   search: Schema.optionalKey(
     Schema.Struct({
       caseSensitive: Schema.optionalKey(Schema.Boolean),

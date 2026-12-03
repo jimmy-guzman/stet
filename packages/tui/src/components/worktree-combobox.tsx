@@ -1,7 +1,11 @@
+import nodePath from "node:path";
+
 import type { ScrollBoxRenderable } from "@opentui/core";
-import { batch, createEffect, Index, Show } from "solid-js";
+import { batch, createEffect, createMemo, Index, Show } from "solid-js";
 
 import { recencyFraction } from "@/git/activity";
+import { pickerItemPath, repoActivityAt } from "@/git/repos";
+import type { PickerItem } from "@/git/repos";
 import { WORKTREE_ACTIVE_MS } from "@/git/worktree";
 import { state } from "@/state";
 import { theme } from "@/theme/context";
@@ -10,6 +14,7 @@ import { lerpHex } from "@/utils/color";
 import { relativeTime } from "@/utils/relative-time";
 import { collapseHome, truncate, truncateLeft } from "@/utils/text";
 
+import { ActionText, tabLabel } from "./action-text";
 import { leftPress } from "./mouse";
 import { hoverable } from "./pointer";
 import { scrollboxBar } from "./scrollbar";
@@ -45,12 +50,12 @@ const labelCells = () =>
 // Only part that differs. Here it is complete: a real path fits the full overlay width, and
 // TruncateLeft only ever fires on a genuinely narrow terminal.
 const detailPath = () => {
-  const worktree = highlighted();
+  const item = highlighted();
 
-  return worktree === undefined
+  return item === undefined
     ? ""
     : truncateLeft(
-        collapseHome(worktree.path),
+        collapseHome(pickerItemPath(item)),
         state.overlayWidth() - CHROME_CELLS
       );
 };
@@ -78,6 +83,23 @@ const ageColor = (at: number | undefined) => {
     : lerpHex(theme.colors.recency.fresh, theme.colors.recency.aged, fraction);
 };
 
+const TABS = ["worktrees", "repos"] as const;
+
+// An empty repos tab names what fills it: with no roots there is nothing stet could have found.
+const emptyText = () => {
+  if (state.worktreeComboboxQuery() !== "") {
+    return "no matches";
+  }
+
+  if (state.worktreePickerTab() === "worktrees") {
+    return "no worktrees";
+  }
+
+  return state.repoRoots().length === 0
+    ? "no repositories: set repos.roots in the config"
+    : "no other repositories";
+};
+
 const onInput = (value: string) => {
   batch(() => {
     state.setWorktreeComboboxQuery(value);
@@ -85,13 +107,22 @@ const onInput = (value: string) => {
   });
 };
 
-const onSubmit = () => {
-  const worktree = highlighted();
+const itemLabel = (item: PickerItem) =>
+  item.kind === "worktree"
+    ? worktreeLabel(item.worktree)
+    : nodePath.basename(item.path);
 
-  if (worktree === undefined) {
+const switchTo = (item: PickerItem) => {
+  void state.switchRoot(pickerItemPath(item), { label: itemLabel(item) });
+};
+
+const onSubmit = () => {
+  const item = highlighted();
+
+  if (item === undefined) {
     state.setWorktreeComboboxOpen(false);
   } else {
-    void state.switchWorktree(worktree);
+    switchTo(item);
   }
 };
 
@@ -120,7 +151,11 @@ export const WorktreeCombobox = () => {
       <input
         focused
         width="100%"
-        placeholder="switch worktree…"
+        placeholder={
+          state.worktreePickerTab() === "repos"
+            ? "switch repository…"
+            : "switch worktree…"
+        }
         backgroundColor={theme.colors.surface.panel}
         focusedBackgroundColor={theme.colors.surface.panel}
         textColor={theme.colors.text.primary}
@@ -129,6 +164,35 @@ export const WorktreeCombobox = () => {
         onInput={onInput}
         onSubmit={onSubmit}
       />
+      <box
+        height={1}
+        flexDirection="row"
+        paddingLeft={1}
+        backgroundColor={theme.colors.surface.panel}
+      >
+        <Index each={TABS}>
+          {(tab, index) => (
+            <box flexDirection="row" flexShrink={0}>
+              <Show when={index > 0}>
+                <text selectable={false} fg={theme.colors.text.faint}>
+                  {" · "}
+                </text>
+              </Show>
+              <ActionText
+                label={tabLabel(tab(), state.worktreePickerTab() === tab())}
+                fg={
+                  state.worktreePickerTab() === tab()
+                    ? theme.colors.text.strong
+                    : theme.colors.text.faint
+                }
+                onPress={() => {
+                  state.setPickerTab(tab());
+                }}
+              />
+            </box>
+          )}
+        </Index>
+      </box>
       <scrollbox
         ref={(el) => {
           worktreeComboboxRef = el;
@@ -155,30 +219,41 @@ export const WorktreeCombobox = () => {
             when={(state.worktreeComboboxResults()?.length ?? 0) > 0}
             fallback={
               <box id="worktree-combobox-empty" paddingLeft={1}>
-                <text fg={theme.colors.text.muted}>
-                  {state.worktreeComboboxQuery() === ""
-                    ? "no worktrees"
-                    : "no matches"}
-                </text>
+                <text fg={theme.colors.text.muted}>{emptyText()}</text>
               </box>
             }
           >
             {/* Id-by-index is required: reordering must never change a live renderable's id */}
             <Index each={state.worktreeComboboxResults()}>
-              {(worktree, index) => {
-                const summary = () =>
-                  state.worktreeSummaries().get(worktree().path);
+              {(item, index) => {
+                const path = () => pickerItemPath(item());
 
-                const activityAt = () => summary()?.lastActivityAt;
-                const current = () => worktree().path === repoRoot();
+                // A repo's age is its reflog's mtime, read once per row: the worktree summaries
+                // Only cover the current repository. A memo, so the clock's ticks re-read `now` and
+                // Not the filesystem.
+                const activityAt = createMemo(() => {
+                  const row = item();
 
-                const badges = () =>
-                  [
-                    worktree().locked ? "locked" : "",
-                    worktree().prunable ? "prunable" : "",
-                  ]
-                    .filter((badge) => badge !== "")
-                    .join(" ");
+                  return row.kind === "worktree"
+                    ? state.worktreeSummaries().get(row.worktree.path)
+                        ?.lastActivityAt
+                    : repoActivityAt(row.path);
+                });
+
+                const current = () => path() === repoRoot();
+
+                const badges = () => {
+                  const row = item();
+
+                  return row.kind === "repo"
+                    ? ""
+                    : [
+                        row.worktree.locked ? "locked" : "",
+                        row.worktree.prunable ? "prunable" : "",
+                      ]
+                        .filter((badge) => badge !== "")
+                        .join(" ");
+                };
 
                 const nameFg = () =>
                   index === state.worktreeComboboxIndex()
@@ -212,7 +287,7 @@ export const WorktreeCombobox = () => {
                       state.setWorktreeComboboxIndex(index);
                     }}
                     onMouseDown={leftPress(() => {
-                      void state.switchWorktree(worktree());
+                      switchTo(item());
                     })}
                   >
                     {/* One line: a branch name or path long enough to wrap would break off at a word
@@ -234,7 +309,7 @@ export const WorktreeCombobox = () => {
                       flexDirection="row"
                     >
                       <text selectable={false} wrapMode="none" fg={nameFg()}>
-                        {truncate(worktreeLabel(worktree()), nameCells())}
+                        {truncate(itemLabel(item()), nameCells())}
                       </text>
                       <Show when={badges() !== ""}>
                         <text
@@ -289,7 +364,7 @@ export const WorktreeCombobox = () => {
         backgroundColor={theme.colors.surface.panel}
       >
         <text fg={theme.colors.text.muted}>
-          ↑↓ navigate · ⏎ switch · esc close
+          {`⇥ ${state.worktreePickerTab() === "repos" ? "worktrees" : "repos"} · ↑↓ navigate · ⏎ switch · esc close`}
         </text>
       </box>
     </box>

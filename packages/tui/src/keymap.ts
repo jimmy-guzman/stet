@@ -124,6 +124,9 @@ const handleWorktreeCombobox: KeyStep = ({ key }) => {
 
   if (key.name === "escape") {
     state.setWorktreeComboboxOpen(false);
+  } else if (key.name === "tab") {
+    // Two tabs, so forward and back are the same move.
+    state.cyclePickerTab();
   } else if (key.name === "down" || (key.ctrl && key.name === "n")) {
     state.setWorktreeComboboxIndex(
       Math.min(

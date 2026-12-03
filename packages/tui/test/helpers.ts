@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -16,7 +16,11 @@ import type { DiffScope } from "@/cli";
 import { registerClipboard } from "@/clipboard/registry";
 import { File, FileLive } from "@/file/service";
 import type { ChangedFile, GitModel } from "@/git/model";
-import { emptyTreeForFormat } from "@/git/repo";
+import {
+  emptyTreeForFormat,
+  parseRepoContext,
+  repoContextArgs,
+} from "@/git/repo";
 import type { GitObjectFormat } from "@/git/repo";
 import { Git, GitLive } from "@/git/service";
 import { defaultExpandedDirectories, expandAncestorsForPath } from "@/git/tree";
@@ -110,6 +114,25 @@ export const loadBinaryMeta = async (
   );
 
 /**
+ * The repository context git reports for a fixture, read with the preflight's own command, since
+ * the common dir is `<root>/.git` and the root its own main worktree only in a main checkout: a
+ * linked worktree shares its main checkout's, and a bare clone's worktrees share the bare dir, with
+ * no main worktree unless that dir is `<folder>/.git`. Undefined for a model with no repository or no directory behind it, which
+ * `spawnSync` reports as no stdout (a missing directory) or an empty one (not a repository), where
+ * `execFileSync` would throw.
+ */
+const contextOf = (repoRoot: string) =>
+  repoRoot === ""
+    ? undefined
+    : parseRepoContext(
+        spawnSync("git", repoContextArgs().slice(1), {
+          cwd: repoRoot,
+          encoding: "utf-8",
+          env: stripGitEnv(process.env),
+        }).stdout ?? ""
+      );
+
+/**
  * State is a global singleton, so render tests seed it fresh (and reset the UI signals that might
  * bleed from a prior test) before rendering App. Mirrors the startup seeding in main.tsx.
  */
@@ -130,9 +153,13 @@ export const seedState = (
       ? baseExpanded
       : expandAncestorsForPath(baseExpanded, selected);
 
+  const context = contextOf(model.repoRoot);
+  const commonDir = context?.commonDir ?? "";
+
   batch(() => {
     state.setScope(scope);
-    state.setCliBaseRef(scope.ref);
+    state.setCommonDir(commonDir);
+    state.setLaunchBase({ commonDir, ref: scope.ref });
     state.setSessionBase("HEAD");
     state.setScopeMenuOpen(false);
     state.setScopeMenuIndex(0);
@@ -143,8 +170,8 @@ export const seedState = (
     state.setNotice(undefined);
     state.setGitModel(model);
     state.setRepoRoot(model.repoRoot);
-    // The fixture repo is its own main worktree, as it is at startup (the header reads it).
-    state.setMainWorktreePath(model.repoRoot);
+    // A synthetic model with no repository behind it stands as its own main worktree.
+    state.setMainWorktreePath(context?.mainWorktreePath ?? model.repoRoot);
     // Most fixture repos are a plain `git init`; a SHA-256 one passes its own.
     state.setEmptyTree(emptyTree);
     state.setObjectFormat(objectFormat);

@@ -91,7 +91,7 @@ test("switching worktrees while viewing a commit resets the scope to all", async
     throw new Error("linked worktree missing");
   }
 
-  await state.switchWorktree(linked);
+  await state.switchRoot(linked.path);
 
   // Without the commit branch, rebaselineScope would fall through and leave the
   // Scope as `commit`; resetting to `all` proves the branch ran.

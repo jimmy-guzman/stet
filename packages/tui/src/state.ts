@@ -59,6 +59,8 @@ import type { ActivityEventKind, ActivityLog } from "./git/activity";
 import type { Commit } from "./git/log";
 import { changedPathsDiffer, mergeChanged } from "./git/model";
 import type { ChangedFile, GitModel } from "./git/model";
+import { discoverRepos, orderRepos } from "./git/repos";
+import type { PickerItem } from "./git/repos";
 import { filterPathspecs } from "./git/search";
 import type { SearchMatch } from "./git/search";
 import { Git } from "./git/service";
@@ -539,8 +541,12 @@ const createState = () => {
 
   // --- writable primitives ---
   const [scope, setScope] = tracked<DiffScope>({ kind: "all", ref: "HEAD" });
-  // The CLI ref (default HEAD), the base for the all/staged scopes.
-  const [cliBaseRef, setCliBaseRef] = tracked("HEAD");
+
+  // The repository stet launched in (its common dir) and the CLI ref named for it. The ref belongs
+  // To that repository, so any of its worktrees diffs against it, a switch back into it restores
+  // It, and every other repository uses `HEAD`.
+  const [launchBase, setLaunchBase] = tracked({ commonDir: "", ref: "HEAD" });
+
   // Whether the base is the literal `HEAD` and HEAD names no commit yet, which is the one case
   // Where the base is not a diff endpoint. A ref the user named is never in this state: it still
   // Resolves on an orphan branch, and substituting it would silently show the wrong base.
@@ -551,9 +557,6 @@ const createState = () => {
   // So a SHA-1 literal names an object a SHA-256 repository's database does not contain.
   const [emptyTree, setEmptyTree] = tracked("");
   const [objectFormat, setObjectFormat] = tracked<GitObjectFormat>("sha1");
-  // What `all` and `staged` actually diff against: the empty tree while HEAD is unborn, where every
-  // Tracked file reads as added, and the CLI ref once a commit gives HEAD a meaning.
-  const baseRef = createMemo(() => (headUnborn() ? emptyTree() : cliBaseRef()));
   // The SHA HEAD pointed at when stet launched, pinned for the session scope.
   const [sessionBase, setSessionBase] = tracked("HEAD");
   const [scopeMenuOpen, setScopeMenuOpen] = tracked(false);
@@ -675,7 +678,17 @@ const createState = () => {
   const [worktreeComboboxOpen, setWorktreeComboboxOpen] = tracked(false);
   const [worktreeComboboxIndex, setWorktreeComboboxIndex] = tracked(0);
   const [worktreeComboboxQuery, setWorktreeComboboxQuery] = tracked("");
+
+  const [worktreePickerTab, setWorktreePickerTab] = tracked<
+    "worktrees" | "repos"
+  >("worktrees");
+
   const [worktrees, setWorktrees] = tracked<Worktree[] | undefined>(undefined);
+  // Directories whose child repositories the picker lists beside the worktrees: the launch
+  // Directory when stet started in a directory of repos, plus `repos.roots` from the config.
+  const [repoRoots, setRepoRoots] = tracked<readonly string[]>([]);
+  // The repositories under `repoRoots` other than the current one, ordered once on open.
+  const [repos, setRepos] = tracked<string[]>([]);
 
   // How much work sits in each worktree and when it last moved, keyed by worktree
   // Path. Repository-wide (not scoped to the active worktree), so a worktree switch
@@ -706,10 +719,25 @@ const createState = () => {
   );
 
   const [folderSearchRevision, setFolderSearchRevision] = tracked(0);
-  // The repository's main worktree, resolved once at startup (repository-wide
-  // Constant). It outlives a deleted linked worktree, so it is the recovery
-  // Target; if it too is gone, the repository is gone and there is no survivor.
+  // The repository's main worktree, resolved at startup and on every switch, or empty when the
+  // Current worktree cannot name one (see `RepoContext`). It outlives a deleted linked worktree, so
+  // It is the first recovery target.
   const [mainWorktreePath, setMainWorktreePath] = tracked("");
+  // The current repository's shared git dir, its identity across worktrees (see `RepoContext`).
+  const [commonDir, setCommonDir] = tracked("");
+
+  // A ref named on the CLI belongs to the launch repository, so any other repository diffs against
+  // HEAD. Taking the common dir as an argument lets a switch read it before committing the target.
+  const refFor = (dir: string) =>
+    dir === launchBase().commonDir ? launchBase().ref : "HEAD";
+
+  // The CLI ref, the base for the all/staged scopes: derived rather than stored, so it can never
+  // Disagree with the repository the session is in.
+  const cliBaseRef = () => (folderMode() ? "HEAD" : refFor(commonDir()));
+
+  // What `all` and `staged` actually diff against: the empty tree while HEAD is unborn, where every
+  // Tracked file reads as added, and the CLI ref once a commit gives HEAD a meaning.
+  const baseRef = createMemo(() => (headUnborn() ? emptyTree() : cliBaseRef()));
   // Flips when the heartbeat finds the worktree deleted (its root or the main
   // Worktree gone); App reacts by switching to the main worktree or exiting.
   const [currentWorktreeDeleted, setCurrentWorktreeDeleted] = tracked(false);
@@ -1059,7 +1087,9 @@ const createState = () => {
   // Label and the path's distinguishing tail so a query can narrow by either. The
   // Prefix the worktrees share is deliberately not in the haystack: it is the same
   // Text in every row, so it can only ever match all of them at once.
-  const worktreeComboboxResults = createMemo(() => {
+  // Repos match by their folder name alone: they share the root as a prefix the same way worktrees
+  // Do, so the name is the only distinguishing text.
+  const worktreeComboboxResults = createMemo((): PickerItem[] | undefined => {
     const list = worktrees();
 
     if (list === undefined) {
@@ -1067,20 +1097,46 @@ const createState = () => {
     }
 
     const query = worktreeComboboxQuery().toLowerCase();
-
-    if (query === "") {
-      return list;
-    }
-
     const tails = worktreePathTails(list);
 
-    return list.filter((worktree) =>
-      isSubsequence(
-        query,
-        `${worktreeLabel(worktree)} ${tails.get(worktree.path) ?? ""}`.toLowerCase()
+    const worktreeItems = list
+      .values()
+      .filter(
+        (worktree) =>
+          query === "" ||
+          isSubsequence(
+            query,
+            `${worktreeLabel(worktree)} ${tails.get(worktree.path) ?? ""}`.toLowerCase()
+          )
       )
-    );
+      .map((worktree): PickerItem => ({ kind: "worktree", worktree }))
+      .toArray();
+
+    const repoItems = repos()
+      .values()
+      .filter(
+        (path) =>
+          query === "" ||
+          isSubsequence(query, nodePath.basename(path).toLowerCase())
+      )
+      .map((path): PickerItem => ({ kind: "repo", path }))
+      .toArray();
+
+    return worktreePickerTab() === "repos" ? repoItems : worktreeItems;
   });
+
+  // Tabs rather than one mixed list: a repo row and a worktree row act alike but answer different
+  // Questions, and a tab of its own gives an empty repos list room to say how to fill it.
+  const setPickerTab = (tab: "worktrees" | "repos") => {
+    batch(() => {
+      setWorktreePickerTab(tab);
+      setWorktreeComboboxIndex(0);
+    });
+  };
+
+  const cyclePickerTab = () => {
+    setPickerTab(worktreePickerTab() === "repos" ? "worktrees" : "repos");
+  };
 
   // --- coherent diff-pane snapshot (the freeze fix) ---
   const selectedFolderRevision = createMemo(() => {
@@ -3219,7 +3275,7 @@ const createState = () => {
   };
 
   const openWorktreePicker = () => {
-    if (folderMode()) {
+    if (folderMode() && repoRoots().length === 0) {
       notify("Switching worktrees needs a Git working tree");
 
       return;
@@ -3230,7 +3286,22 @@ const createState = () => {
       setWorktreeComboboxIndex(0);
       setWorktreeComboboxQuery("");
       setWorktrees(undefined);
+      // The clock only ticks while something fades, so an idle session's `now` can be hours old,
+      // And every age in the picker is measured against it.
+      setNow(Date.now());
+      // Folder mode has no worktrees, so the repos tab is the only one with rows.
+      setWorktreePickerTab(folderMode() ? "repos" : "worktrees");
     });
+
+    if (folderMode()) {
+      batch(() => {
+        setRepos(orderRepos(discoverRepos(repoRoots())));
+        setWorktrees([]);
+      });
+
+      return;
+    }
+
     loadWorktrees(gitModel().repoRoot);
   };
 
@@ -3260,13 +3331,21 @@ const createState = () => {
         // But the order is fixed at open, so a summary landing while the picker is
         // Up can never reshuffle the list under the cursor.
         const ordered = orderWorktrees(selectable, worktreeSummaries());
+        const own = new Set(list.map((worktree) => worktree.path));
+
         batch(() => {
+          setRepos(
+            orderRepos(
+              discoverRepos(repoRoots()).filter((repo) => !own.has(repo))
+            )
+          );
           setWorktrees(ordered);
           // Seed the highlight on the current worktree only when no query has been
           // Typed while loading was in flight; a query filters the list, so the
           // Full-list position could be out of range. The input resets to 0 on type.
           setWorktreeComboboxIndex(
-            worktreeComboboxQuery() === ""
+            worktreeComboboxQuery() === "" &&
+              worktreePickerTab() === "worktrees"
               ? Math.max(
                   0,
                   ordered.findIndex((worktree) => worktree.path === root)
@@ -3520,19 +3599,24 @@ const createState = () => {
   // A worktree switch is a new inspection context: the session base re-pins to the
   // New worktree's HEAD and session/last-commit (whose refs pointed into the old
   // Worktree's history) re-resolve against it. We return the resolved base and
-  // Scope rather than committing them, so `switchWorktree` applies them only after
+  // Scope rather than committing them, so `switchRoot` applies them only after
   // The model load succeeds and only for the latest request (a failed or superseded
   // Switch must not leave future session picks pointed at the wrong HEAD).
-  // CLI-ref kinds (all/staged/unstaged) are valid in any worktree, so they carry over.
-  const rebaselineScope = async (root: string) => {
+  // CLI-ref kinds (all/staged/unstaged) are valid in any worktree, so they carry over. The ref and
+  // The empty tree are the target's, passed in: a switch to another repository resets the ref and
+  // Has its own empty tree, and the session's signals still describe the one being left.
+  const rebaselineScope = async (
+    root: string,
+    target: { cliRef: string; emptyTree: string }
+  ) => {
     const head = await runtime.runPromise(Git.use((git) => git.headRef(root)));
     // Bornness belongs to the worktree, not the session: an orphan worktree has no HEAD to diff
     // Against even when the one being left did. Only the literal `HEAD` is substituted, since a ref
     // The user named resolves against the shared object database in either worktree.
-    const unborn = cliBaseRef() === "HEAD" && head === undefined;
-    const base = unborn ? emptyTree() : cliBaseRef();
+    const unborn = target.cliRef === "HEAD" && head === undefined;
+    const base = unborn ? target.emptyTree : target.cliRef;
     // The session base is a diff endpoint, so an unborn HEAD resolves to the empty tree here too.
-    const headBase = head ?? emptyTree();
+    const headBase = head ?? target.emptyTree;
     const active = scope();
 
     if (active.kind === "session") {
@@ -3566,7 +3650,7 @@ const createState = () => {
         scope: {
           headRef: "HEAD",
           kind: "last-commit",
-          ref: parent ?? emptyTree(),
+          ref: parent ?? target.emptyTree,
         } satisfies DiffScope,
         sessionBase: headBase,
       };
@@ -3594,8 +3678,14 @@ const createState = () => {
     switchRequest += 1;
   });
 
-  const switchWorktree = async (
-    worktree: Worktree,
+  // The target is any working tree: a worktree of this repository or another repository (the `w`
+  // Picker's repo rows). Its repository context is resolved on every switch rather than assumed,
+  // So the empty tree, object format, and main worktree always describe the repository the session
+  // Is actually in; a worktree switch resolves the same values it already had. It resolves `false`
+  // Only when this attempt failed, so a caller nobody can retry for (the deleted-repository
+  // Recovery) knows to give up instead of waiting on a switch that will never land.
+  const switchRoot = async (
+    target: string,
     options?: {
       label?: string;
       successNotice?: { level: LogLevel; text: string };
@@ -3611,16 +3701,16 @@ const createState = () => {
     const request = switchRequest;
     setSwitchProgress(undefined);
 
-    if (worktree.path === gitModel().repoRoot) {
-      return;
+    if (target === gitModel().repoRoot && !folderMode()) {
+      return true;
     }
 
-    const label = options?.label ?? worktreeLabel(worktree);
+    const label = options?.label ?? nodePath.basename(target);
 
-    if (!existsSync(worktree.path)) {
-      raise("worktree-switch", "warning", `missing worktree: ${worktree.path}`);
+    if (!existsSync(target)) {
+      raise("worktree-switch", "warning", `missing folder: ${target}`);
 
-      return;
+      return false;
     }
 
     // This attempt owns the switch alert from here: a retry clears the failure it is retrying
@@ -3631,27 +3721,36 @@ const createState = () => {
     });
 
     try {
+      const context = await runtime.runPromise(
+        Git.use((git) => git.repoContext(target))
+      );
+
+      const sameRepo = !folderMode() && context.commonDir === commonDir();
+
       // Re-pin session/last-commit to the target worktree's history before loading.
       const {
         headUnborn: nextHeadUnborn,
         sessionBase: nextSessionBase,
         scope: nextScope,
-      } = await rebaselineScope(worktree.path);
+      } = await rebaselineScope(context.repoRoot, {
+        cliRef: refFor(context.commonDir),
+        emptyTree: context.emptyTree,
+      });
 
       // Load only the changed set (the same shape startup seeds, repoFiles empty),
       // So the tree repoints the instant the cheap diff commands resolve instead of
       // Blocking on `git ls-files --stage` over the whole worktree. The repoFilesPoll
       // In the refresh effect re-keys on the new repoRoot and fills the full tree.
       const changed = await runtime.runPromise(
-        Git.use((git) => git.changedFiles(worktree.path, nextScope))
+        Git.use((git) => git.changedFiles(context.repoRoot, nextScope))
       );
 
       if (request !== switchRequest) {
-        return;
+        return true;
       }
 
       const fresh: GitModel = {
-        repoRoot: worktree.path,
+        repoRoot: context.repoRoot,
         ...changed,
         repoFiles: [],
         repoFilesKey: "",
@@ -3664,6 +3763,18 @@ const createState = () => {
       );
 
       batch(() => {
+        if (!sameRepo) {
+          setFolderMode(false);
+          setCommonDir(context.commonDir);
+          setEmptyTree(context.emptyTree);
+          setObjectFormat(context.objectFormat);
+          setWorktreeSummaries(new Map<string, WorktreeSummary>());
+        }
+
+        // Outside the repository check: a submodule's main checkout names itself, but its linked
+        // Worktrees cannot name it, so the value can change within one repository.
+        setMainWorktreePath(context.mainWorktreePath);
+
         setHeadUnborn(nextHeadUnborn);
         setSessionBase(nextSessionBase);
         setScope(nextScope);
@@ -3689,9 +3800,11 @@ const createState = () => {
           notify(options.successNotice.text, options.successNotice.level);
         }
       });
+
+      return true;
     } catch (error) {
       if (request !== switchRequest) {
-        return;
+        return true;
       }
 
       batch(() => {
@@ -3699,9 +3812,11 @@ const createState = () => {
         raise(
           "worktree-switch",
           "error",
-          `couldn't switch worktree: ${error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error)}`
+          `couldn't switch to ${label}: ${error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error)}`
         );
       });
+
+      return false;
     }
   };
 
@@ -3926,16 +4041,21 @@ const createState = () => {
               // Checked while the base is substituted and a repository with commits pays nothing.
               Effect.tap(() => (headUnborn() ? repairBase : Effect.void)),
               // The heartbeat is the always-on detector: a failure means this worktree
-              // Was deleted when its root is gone, or when the main worktree is gone (a
-              // Linked worktree's git breaks once main's .git is deleted, even if its own
-              // Dir lingers). Flag it (App recovers); any other failure is transient.
+              // Was deleted when its root is gone, or when the main worktree or the shared
+              // Git dir is gone (a linked worktree's git breaks once the repository's git
+              // Dir is deleted, even if its own dir lingers, and a bare clone has no main
+              // Worktree to notice it by). Flag it (App recovers); any other failure is
+              // Transient.
               Effect.catch(() =>
                 Effect.sync(() => {
                   const main = mainWorktreePath();
+                  const dir = commonDir();
 
                   if (
                     repoRoot() === root &&
-                    (!existsSync(root) || (main !== "" && !existsSync(main)))
+                    (!existsSync(root) ||
+                      (dir !== "" && !existsSync(dir)) ||
+                      (main !== "" && !existsSync(main)))
                   ) {
                     setCurrentWorktreeDeleted(true);
                   }
@@ -4368,6 +4488,7 @@ const createState = () => {
     commits,
     commitsNow,
     commitsStatus,
+    commonDir,
     copy,
     copyCharacters,
     copySelection,
@@ -4376,6 +4497,7 @@ const createState = () => {
     cursorIndex,
     cursorLineNumber,
     cycleFind,
+    cyclePickerTab,
     diffView,
     directoryRecencyByPath,
     dismissOverlay,
@@ -4446,6 +4568,7 @@ const createState = () => {
     recencyByPath,
     repoFilesLoading,
     repoRoot,
+    repoRoots,
     resetFind,
     resetPane,
     resetState,
@@ -4483,9 +4606,9 @@ const createState = () => {
     selectionRange,
     setActivityLog,
     setChangesOnly,
-    setCliBaseRef,
     setCommandMenuIndex,
     setCommits,
+    setCommonDir,
     setCurrentWorktreeDeleted,
     setCursorIndex,
     setCursorRow,
@@ -4513,13 +4636,16 @@ const createState = () => {
     setIdeFlag,
     setIdeTemplate,
     setLastChange,
+    setLaunchBase,
     setMainWorktreePath,
     setNotice,
     setNow,
     setOverflow,
     setPendingRestore,
+    setPickerTab,
     setQuitConfirmOpen,
     setRepoRoot,
+    setRepoRoots,
     setRevealRange,
     setScope,
     setScopeMenuIndex,
@@ -4558,7 +4684,7 @@ const createState = () => {
     sidebarPosition,
     sidebarScrollTop,
     statusBarModel,
-    switchWorktree,
+    switchRoot,
     terminalHeight,
     terminalSuspended,
     terminalWidth,
@@ -4593,6 +4719,7 @@ const createState = () => {
     worktreeComboboxOpen,
     worktreeComboboxQuery,
     worktreeComboboxResults,
+    worktreePickerTab,
     worktreeSummaries,
     worktrees,
     zoomed,

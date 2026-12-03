@@ -36,7 +36,7 @@ test("a repository with no commits opens with its files read as added", async ()
     runGit(repo, ["add", "staged.txt"]);
 
     seedState(await loadModel(repo, unbornScope), unbornScope);
-    state.setCliBaseRef("HEAD");
+    state.setLaunchBase((base) => ({ ...base, ref: "HEAD" }));
     state.setHeadUnborn(true);
 
     const { renderer, renderOnce, captureCharFrame } = await testRender(
@@ -74,7 +74,7 @@ test("the first commit re-points the base off the empty tree", async () => {
     runGit(repo, ["add", "staged.txt"]);
 
     seedState(await loadModel(repo, unbornScope), unbornScope);
-    state.setCliBaseRef("HEAD");
+    state.setLaunchBase((base) => ({ ...base, ref: "HEAD" }));
     state.setHeadUnborn(true);
 
     const { renderer, renderOnce, captureCharFrame } = await testRender(
@@ -183,7 +183,7 @@ test("a mid-session orphan checkout drops the last-commit scope to all", async (
 
     seedState(await loadModel(repo, lastCommitScope), lastCommitScope);
     // A range scope's ref is a parent SHA, not the CLI ref `seedState` mirrors off it.
-    state.setCliBaseRef("HEAD");
+    state.setLaunchBase((base) => ({ ...base, ref: "HEAD" }));
 
     const { renderer, renderOnce, captureCharFrame } = await testRender(
       () => <App />,

@@ -15,9 +15,19 @@ export interface RepoContext {
   objectFormat: GitObjectFormat;
   repoRoot: string;
   /**
-   * The worktree holding the repository's real `.git`, resolved from the common dir. It lives
-   * outside any linked worktree's tree, so it survives that worktree's deletion and is the recovery
-   * target when one disappears mid-session.
+   * The git dir every worktree of this repository shares, which is what makes two worktrees one
+   * repository. `mainWorktreePath` cannot answer that: a bare clone has no main worktree.
+   */
+  commonDir: string;
+  /**
+   * The repository's main checkout: the checkout itself when its git dir is the common dir, else the
+   * common dir's parent when that is `<main>/.git`. It lives outside any linked worktree's tree, so
+   * it survives that worktree's deletion and is the first recovery target when one disappears
+   * mid-session. Empty when there is none git can name from here: a bare clone's worktrees, or a
+   * linked worktree whose common dir is not `<main>/.git` (a submodule's or a `--separate-git-dir`
+   * checkout's), so a linked worktree never passes for the main one. A bare clone kept at
+   * `<folder>/.git` is the exception git's output cannot tell apart: this names `<folder>`, which has
+   * no work tree, so switching to it fails and recovery moves on.
    */
   mainWorktreePath: string;
   /**
@@ -26,8 +36,8 @@ export interface RepoContext {
    * as a constant: handing a SHA-1 empty tree to a SHA-256 repository names an object its database
    * does not contain, and git rejects the whole command.
    *
-   * Resolved once for the session. Linked worktrees share one object database, so a worktree switch
-   * never changes it.
+   * Re-read on every switch, since a switch can land in another repository. Linked worktrees share
+   * one object database, so a worktree switch reads back the same value.
    */
   emptyTree: string;
 }
@@ -51,28 +61,48 @@ const SHA256_EMPTY_TREE =
 export const emptyTreeForFormat = (format: string) =>
   format === "sha256" ? SHA256_EMPTY_TREE : SHA1_EMPTY_TREE;
 
-// One rev-parse yields both paths and the hash algorithm, so the preflight stays a single spawn
-// Ahead of the first paint. `--path-format=absolute` is what makes the common dir absolute;
+// One rev-parse yields the paths and the hash algorithm, so the preflight stays a single spawn
+// Ahead of the first paint. `--path-format=absolute` is what makes the git dirs absolute;
 // `--show-toplevel` is absolute either way, and `--show-object-format` is unaffected by it.
 // Folding the format in is safe at stet's git floor: `--show-object-format` landed in 2.29 and
 // `--path-format` in 2.31, so a git that accepts the latter always understands the former.
+// `--git-dir` is what tells a main checkout (its git dir is the common dir, a submodule and a
+// `--separate-git-dir` checkout included) from a linked worktree (its own dir under `worktrees/`).
 export const repoContextArgs = () => [
   "git",
   "rev-parse",
   "--path-format=absolute",
   "--show-toplevel",
+  "--git-dir",
   "--git-common-dir",
   "--show-object-format",
 ];
 
+// The main worktree for a checkout whose git dir and common dir are known. A linked worktree's main
+// worktree is the common dir's parent only when the common dir is `<main>/.git`; anywhere else
+// (a bare clone, a submodule, a `--separate-git-dir` store) git cannot name it from here.
+const mainWorktreeOf = (
+  repoRoot: string,
+  gitDir: string,
+  commonDir: string
+) => {
+  const suffix = "/.git";
+
+  if (gitDir === commonDir) {
+    return repoRoot;
+  }
+
+  return commonDir.endsWith(suffix) ? commonDir.slice(0, -suffix.length) : "";
+};
+
 /**
- * The repo root, main worktree, and empty tree, or `undefined` when the output is not two absolute
- * paths followed by a hash algorithm.
+ * The repo root, git dirs, main worktree, and empty tree, or `undefined` when the output is not
+ * three absolute paths followed by a hash algorithm.
  *
  * A git that predates an option does not fail on it: `rev-parse` echoes an option it does not
- * recognize back to stdout and exits 0, so an unusable answer arrives as success. Requiring three
- * lines, two of them absolute paths and none of them an option, is what catches that, which is why
- * the caller classifies `undefined` rather than trusting the exit code.
+ * recognize back to stdout and exits 0, so an unusable answer arrives as success. Requiring four
+ * lines, three of them absolute paths and none of them an option, is what catches that, which is
+ * why the caller classifies `undefined` rather than trusting the exit code.
  */
 export const parseRepoContext = (stdout: string): RepoContext | undefined => {
   const lines = stdout
@@ -80,11 +110,12 @@ export const parseRepoContext = (stdout: string): RepoContext | undefined => {
     .map((line) => line.trim())
     .filter((line) => line !== "");
 
-  const [repoRoot, commonDir, format] = lines;
+  const [repoRoot, gitDir, commonDir, format] = lines;
 
   if (
-    lines.length !== 3 ||
+    lines.length !== 4 ||
     repoRoot === undefined ||
+    gitDir === undefined ||
     commonDir === undefined ||
     format === undefined
   ) {
@@ -93,21 +124,20 @@ export const parseRepoContext = (stdout: string): RepoContext | undefined => {
 
   if (
     !repoRoot.startsWith("/") ||
+    !gitDir.startsWith("/") ||
     !commonDir.startsWith("/") ||
     format.startsWith("-")
   ) {
     return undefined;
   }
 
-  const suffix = "/.git";
   const objectFormat = format === "sha256" ? "sha256" : "sha1";
 
   return {
+    commonDir,
     objectFormat,
     emptyTree: emptyTreeForFormat(objectFormat),
-    mainWorktreePath: commonDir.endsWith(suffix)
-      ? commonDir.slice(0, -suffix.length)
-      : repoRoot,
+    mainWorktreePath: mainWorktreeOf(repoRoot, gitDir, commonDir),
     repoRoot,
   };
 };

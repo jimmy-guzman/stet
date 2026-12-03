@@ -177,7 +177,7 @@ export const gitDirOf = (worktreePath: string): string | undefined => {
  * rewritten by a `git status`, so stet's own polling cannot fake activity into it. Zero when the
  * repository has reflogs turned off, where the HEAD commit time is the floor instead.
  */
-const reflogMtime = (worktreePath: string) => {
+export const reflogMtime = (worktreePath: string) => {
   const gitDir = gitDirOf(worktreePath);
 
   if (gitDir === undefined) {

@@ -1,8 +1,9 @@
-import { describe, expect, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { describe, expect, setSystemTime, test } from "bun:test";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { testRender } from "@opentui/solid";
+import { batch } from "solid-js";
 
 import { App } from "@/app";
 import { state } from "@/state";
@@ -449,6 +450,374 @@ describe("worktree picker", () => {
       );
 
       expect(empty).toContain("no matches");
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("lists sibling repositories under the worktrees and switches to one", async () => {
+    const home = createFixtureRepo("stet-picker-home-", { "x.txt": "x\n" });
+    const current = path.join(home, "current-repo");
+    const sibling = path.join(home, "sibling-repo");
+    const scope = { kind: "all", ref: "HEAD" } as const;
+
+    for (const [repo, file] of [
+      [current, "current.txt"],
+      [sibling, "sibling.txt"],
+    ] as const) {
+      mkdirSync(repo);
+      writeFileSync(path.join(repo, file), `${file}\n`);
+      runGit(repo, ["init"]);
+      runGit(repo, ["add", "."]);
+      runGit(repo, ["commit", "-m", "init"]);
+    }
+
+    seedState(await loadModel(current, scope), scope);
+    state.setRepoRoots([home]);
+
+    const { renderer, renderOnce, captureCharFrame, mockInput } =
+      await testRender(() => <App />, { height: 30, width: 120 });
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+      mockInput.pressKey("w");
+
+      const worktreesTab = await settleUntil("worktrees tab", (frame) =>
+        frame.includes("[worktrees] ·  repos")
+      );
+
+      // Repos live on their own tab, so the worktrees tab never lists one.
+      expect(worktreesTab).not.toContain("sibling-repo");
+      mockInput.pressTab();
+      await settleUntil("repo row", (frame) => frame.includes("sibling-repo"));
+
+      // The current repository is already listed as its worktree, never again as a repo row.
+      expect(
+        state
+          .worktreeComboboxResults()
+          ?.map((item) => (item.kind === "repo" ? item.path : ""))
+      ).toEqual([sibling]);
+      await mockInput.typeText("sibling");
+      await settleUntil(
+        "one repo match",
+        () => state.worktreeComboboxResults()?.length === 1
+      );
+      mockInput.pressEnter();
+
+      await settleUntil(
+        "sibling tree",
+        (frame) => state.repoRoot() === sibling && frame.includes("sibling.txt")
+      );
+      expect(state.mainWorktreePath()).toBe(sibling);
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("repo ages count from when the picker opens, not from launch", async () => {
+    const home = createFixtureRepo("stet-picker-clock-", { "x.txt": "x\n" });
+    const sibling = path.join(home, "sibling-repo");
+    mkdirSync(sibling);
+    runGit(sibling, ["init"]);
+    runGit(sibling, ["commit", "--allow-empty", "-m", "init"]);
+    const touched = new Date(Date.now() - 5 * 60_000);
+    utimesSync(path.join(sibling, ".git", "logs", "HEAD"), touched, touched);
+
+    batch(() => {
+      state.setFolderMode(true);
+      state.setGitModel((model) => ({ ...model, repoRoot: home }));
+      state.setRepoRoot(home);
+      state.setRepoRoots([home]);
+    });
+
+    const { renderer, renderOnce, captureCharFrame, mockInput } =
+      await testRender(() => <App />, { height: 30, width: 120 });
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+      setSystemTime(new Date(Date.now() + 60 * 60_000));
+      mockInput.pressKey("w");
+
+      const row = await settleUntil("repo row", (frame) =>
+        frame.includes("sibling-repo")
+      );
+
+      expect(
+        row.split("\n").find((line) => line.includes("sibling-repo"))
+      ).toContain("1h");
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("a deleted repository moves to the most active one left under the roots", async () => {
+    const home = createFixtureRepo("stet-recover-home-", { "x.txt": "x\n" });
+    const current = path.join(home, "current-repo");
+    const survivor = path.join(home, "survivor-repo");
+    const scope = { kind: "all", ref: "HEAD" } as const;
+
+    for (const [repo, file] of [
+      [current, "current.txt"],
+      [survivor, "survivor.txt"],
+    ] as const) {
+      mkdirSync(repo);
+      writeFileSync(path.join(repo, file), `${file}\n`);
+      runGit(repo, ["init"]);
+      runGit(repo, ["add", "."]);
+      runGit(repo, ["commit", "-m", "init"]);
+    }
+
+    seedState(await loadModel(current, scope), scope);
+    state.setRepoRoots([home]);
+
+    const { renderer, renderOnce, captureCharFrame } = await testRender(
+      () => <App />,
+      { height: 30, width: 120 }
+    );
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+      rmSync(current, { force: true, recursive: true });
+      state.setCurrentWorktreeDeleted(true);
+
+      const landed = await settleUntil(
+        "survivor tree",
+        (frame) =>
+          state.repoRoot() === survivor && frame.includes("survivor.txt")
+      );
+
+      expect(landed).toContain("repository deleted, switched to survivor-repo");
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("a bare clone's worktree reads as linked, and its deletion moves to the most active sibling", async () => {
+    const source = createFixtureRepo("stet-bare-src-", { "a.txt": "a\n" });
+    const home = createFixtureRepo("stet-bare-recover-", { "x.txt": "x\n" });
+    // The `project/.git` layout: the bare dir ends in `/.git`, so `project` reads as the main
+    // Worktree though it has no work tree, and switching to it fails.
+    const project = path.join(home, "project");
+    const bare = path.join(project, ".git");
+    const first = path.join(project, "w1");
+    const second = path.join(project, "w2");
+    const feature = path.join(project, "feature");
+    const scope = { kind: "all", ref: "HEAD" } as const;
+    runGit(home, ["clone", "--bare", source, bare]);
+    runGit(bare, ["worktree", "add", "--detach", first]);
+    runGit(bare, ["worktree", "add", "--detach", second]);
+    runGit(bare, ["worktree", "add", "-b", "feature", feature]);
+    // An untracked edit an hour ahead makes w2 the most recently active worktree.
+    const edit = path.join(second, "edit.txt");
+    writeFileSync(edit, "edit\n");
+    const later = new Date(Date.now() + 60 * 60_000);
+    utimesSync(edit, later, later);
+
+    seedState(await loadModel(first, scope), scope);
+
+    const { renderer, renderOnce, captureCharFrame } = await testRender(
+      () => <App />,
+      { height: 30, width: 120 }
+    );
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+      await state.switchRoot(feature);
+
+      const header = await settleUntil(
+        "feature header",
+        () =>
+          state.repoRoot() === feature && state.gitModel().branch === "feature"
+      );
+
+      // The linked form names the folder once, since the branch matches it; the main-checkout form
+      // Would repeat it as `feature ─ feature`.
+      expect(header.split("\n")[0]?.match(/feature/gu)).toHaveLength(1);
+
+      await settleUntil(
+        "sibling summaries",
+        () =>
+          state.worktreeSummaries().has(first) &&
+          state.worktreeSummaries().get(second)?.lastActivityAt ===
+            later.getTime()
+      );
+      // The failed switch this test exists for: `project` must be the first candidate.
+      expect(state.mainWorktreePath()).toBe(project);
+      rmSync(feature, { force: true, recursive: true });
+      state.setCurrentWorktreeDeleted(true);
+
+      const landed = await settleUntil(
+        "sibling tree",
+        (frame) => state.repoRoot() === second && frame.includes("edit.txt")
+      );
+
+      expect(landed).toContain("worktree deleted, switched to w2");
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("a deleted linked worktree moves to the main worktree before a busier sibling", async () => {
+    const repo = createFixtureRepo("stet-recover-main-", { "a.txt": "a\n" });
+    const current = path.join(repo, ".wt-current");
+    const busy = path.join(repo, ".wt-busy");
+    const scope = { kind: "all", ref: "HEAD" } as const;
+    runGit(repo, ["worktree", "add", "-b", "current", current]);
+    runGit(repo, ["worktree", "add", "-b", "busy", busy]);
+    // An untracked edit an hour ahead makes the sibling more recently active than main.
+    const edit = path.join(busy, "edit.txt");
+    writeFileSync(edit, "edit\n");
+    const later = new Date(Date.now() + 60 * 60_000);
+    utimesSync(edit, later, later);
+
+    seedState(await loadModel(current, scope), scope);
+
+    const { renderer, renderOnce, captureCharFrame } = await testRender(
+      () => <App />,
+      { height: 30, width: 120 }
+    );
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+      await settleUntil(
+        "sibling summary",
+        () =>
+          state.worktreeSummaries().get(busy)?.lastActivityAt ===
+          later.getTime()
+      );
+      rmSync(current, { force: true, recursive: true });
+      state.setCurrentWorktreeDeleted(true);
+
+      const landed = await settleUntil(
+        "main tree",
+        (frame) => state.repoRoot() === repo && frame.includes("a.txt")
+      );
+
+      expect(landed).toContain(
+        `worktree deleted, switched to ${path.basename(repo)}`
+      );
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("a deleted bare git dir moves to a repository under the roots", async () => {
+    const source = createFixtureRepo("stet-bare-gone-src-", { "a.txt": "a\n" });
+    const home = createFixtureRepo("stet-bare-gone-", { "x.txt": "x\n" });
+    const bare = path.join(home, "repo.git");
+    const worktree = path.join(home, "w1");
+    const survivor = path.join(home, "survivor-repo");
+    const scope = { kind: "all", ref: "HEAD" } as const;
+    runGit(home, ["clone", "--bare", source, bare]);
+    runGit(bare, ["worktree", "add", "--detach", worktree]);
+    mkdirSync(survivor);
+    writeFileSync(path.join(survivor, "survivor.txt"), "survivor\n");
+    runGit(survivor, ["init"]);
+    runGit(survivor, ["add", "."]);
+    runGit(survivor, ["commit", "-m", "init"]);
+
+    seedState(await loadModel(worktree, scope), scope);
+    state.setRepoRoots([home]);
+
+    const { renderer, renderOnce, captureCharFrame } = await testRender(
+      () => <App />,
+      { height: 30, width: 120 }
+    );
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+      // The worktree's own folder survives; only the repository behind it is gone.
+      rmSync(bare, { force: true, recursive: true });
+      // An edit wakes the watcher, so the heartbeat's next read fails and flags the deletion.
+      writeFileSync(path.join(worktree, "a.txt"), "edited\n");
+
+      const landed = await settleUntil(
+        "survivor tree",
+        (frame) =>
+          state.repoRoot() === survivor && frame.includes("survivor.txt")
+      );
+
+      expect(landed).toContain("repository deleted, switched to survivor-repo");
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("clicking a tab name switches the picker's tab", async () => {
+    const repoRoot = createFixtureRepo("stet-picker-click-", {
+      "a.txt": "a\n",
+    });
+
+    const scope = { kind: "all", ref: "HEAD" } as const;
+
+    seedState(await loadModel(repoRoot, scope), scope);
+
+    const { renderer, renderOnce, captureCharFrame, mockInput, mockMouse } =
+      await testRender(() => <App />, { height: 30, width: 120 });
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+      mockInput.pressKey("w");
+
+      const picker = await settleUntil("worktrees tab", (frame) =>
+        frame.includes("[worktrees] ·  repos")
+      );
+
+      const lines = picker.split("\n");
+
+      const y = lines.findIndex((line) =>
+        line.includes("[worktrees] ·  repos")
+      );
+
+      await mockMouse.click(lines[y]?.indexOf(" repos ") ?? 0, y);
+
+      await settleUntil("repos tab", (frame) =>
+        frame.includes(" worktrees  · [repos]")
+      );
+      expect(state.worktreePickerTab()).toBe("repos");
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("an empty repos tab says how to fill it", async () => {
+    const repoRoot = createFixtureRepo("stet-picker-empty-", {
+      "a.txt": "a\n",
+    });
+
+    const scope = { kind: "all", ref: "HEAD" } as const;
+
+    seedState(await loadModel(repoRoot, scope), scope);
+
+    const { renderer, renderOnce, captureCharFrame, mockInput } =
+      await testRender(() => <App />, { height: 30, width: 120 });
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+      mockInput.pressKey("w");
+      await settleUntil("worktrees tab", (frame) =>
+        frame.includes("[worktrees] ·  repos")
+      );
+      mockInput.pressTab();
+      await settleUntil("empty repos hint", (frame) =>
+        frame.includes("set repos.roots in the config")
+      );
     } finally {
       renderer.destroy();
     }

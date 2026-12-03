@@ -29,8 +29,9 @@ describe("emptyTreeForFormat", () => {
 });
 
 describe("parseRepoContext", () => {
-  test("reads the repo root and strips /.git off the common dir", () => {
-    expect(parseRepoContext("/repo\n/repo/.git\nsha1\n")).toEqual({
+  test("names a main checkout as its own main worktree", () => {
+    expect(parseRepoContext("/repo\n/repo/.git\n/repo/.git\nsha1\n")).toEqual({
+      commonDir: "/repo/.git",
       emptyTree: SHA1_EMPTY_TREE,
       objectFormat: "sha1",
       mainWorktreePath: "/repo",
@@ -41,15 +42,18 @@ describe("parseRepoContext", () => {
   // The whole point of reading the format: a SHA-256 repository's empty tree is a different object,
   // And naming the SHA-1 one hands git something its database does not contain.
   test("reads the empty tree from the repository's object format", () => {
-    expect(parseRepoContext("/repo\n/repo/.git\nsha256\n")?.emptyTree).toBe(
-      SHA256_EMPTY_TREE
-    );
+    expect(
+      parseRepoContext("/repo\n/repo/.git\n/repo/.git\nsha256\n")?.emptyTree
+    ).toBe(SHA256_EMPTY_TREE);
   });
 
   test("resolves a linked worktree's main worktree from the shared common dir", () => {
     expect(
-      parseRepoContext("/repo/.worktrees/feature\n/repo/.git\nsha1\n")
+      parseRepoContext(
+        "/repo/.worktrees/feature\n/repo/.git/worktrees/feature\n/repo/.git\nsha1\n"
+      )
     ).toEqual({
+      commonDir: "/repo/.git",
       emptyTree: SHA1_EMPTY_TREE,
       objectFormat: "sha1",
       mainWorktreePath: "/repo",
@@ -57,10 +61,13 @@ describe("parseRepoContext", () => {
     });
   });
 
-  // A common dir that is not <main>/.git (a --separate-git-dir checkout) leaves the repo root as
-  // The recovery target rather than inventing a parent that may not exist.
-  test("falls back to the repo root when the common dir is elsewhere", () => {
-    expect(parseRepoContext("/repo\n/elsewhere/store\nsha1\n")).toEqual({
+  // A main checkout whose git dir is elsewhere (a --separate-git-dir checkout, a submodule) is
+  // Still the main worktree: its git dir is the common dir.
+  test("names a main checkout whose git dir is elsewhere as its own main worktree", () => {
+    expect(
+      parseRepoContext("/repo\n/elsewhere/store\n/elsewhere/store\nsha1\n")
+    ).toEqual({
+      commonDir: "/elsewhere/store",
       emptyTree: SHA1_EMPTY_TREE,
       objectFormat: "sha1",
       mainWorktreePath: "/repo",
@@ -68,11 +75,20 @@ describe("parseRepoContext", () => {
     });
   });
 
+  // A bare clone has no main worktree, so naming the linked worktree itself would make it read as
+  // The main checkout and its own recovery target.
+  test("names no main worktree for a bare clone's worktree", () => {
+    expect(
+      parseRepoContext("/w1\n/repo.git/worktrees/w1\n/repo.git\nsha1\n")
+        ?.mainWorktreePath
+    ).toBe("");
+  });
+
   // Git before an option echoes it back and exits 0, so a successful command can still carry an
   // Unusable answer.
   test("rejects output whose first line is an echoed option", () => {
     expect(
-      parseRepoContext("--path-format=absolute\n/repo\n.git\n")
+      parseRepoContext("--path-format=absolute\n/repo\n.git\n.git\n")
     ).toBeUndefined();
   });
 
@@ -80,16 +96,17 @@ describe("parseRepoContext", () => {
   // Echoed option must never be read as the name of a hash algorithm.
   test("rejects an echoed option in place of the object format", () => {
     expect(
-      parseRepoContext("/repo\n/repo/.git\n--show-object-format\n")
+      parseRepoContext("/repo\n/repo/.git\n/repo/.git\n--show-object-format\n")
     ).toBeUndefined();
   });
 
-  test("rejects a relative common dir", () => {
-    expect(parseRepoContext("/repo\n.git\nsha1\n")).toBeUndefined();
+  test("rejects a relative git dir", () => {
+    expect(parseRepoContext("/repo\n.git\n/repo/.git\nsha1\n")).toBeUndefined();
+    expect(parseRepoContext("/repo\n/repo/.git\n.git\nsha1\n")).toBeUndefined();
   });
 
-  test("rejects output that is not two paths and a format", () => {
-    expect(parseRepoContext("/repo\n/repo/.git\n")).toBeUndefined();
+  test("rejects output that is not three paths and a format", () => {
+    expect(parseRepoContext("/repo\n/repo/.git\nsha1\n")).toBeUndefined();
     expect(parseRepoContext("/repo\n")).toBeUndefined();
     expect(parseRepoContext("")).toBeUndefined();
   });

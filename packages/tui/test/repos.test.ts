@@ -1,0 +1,207 @@
+import { expect, test } from "bun:test";
+import {
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+
+import { batch } from "solid-js";
+
+import { emptyTreeForFormat } from "@/git/repo";
+import { discoverRepos, orderRepos } from "@/git/repos";
+import { state } from "@/state";
+
+import { createFixtureRepo, loadModel, runGit, seedState } from "./helpers";
+
+test("discovery keeps only immediate children that hold a .git entry", () => {
+  // The fixture repo doubles as the home: the sweep removes it, and every child lives inside.
+  const home = createFixtureRepo("stet-home-", { "README.md": "home\n" });
+  const repo = path.join(home, "app");
+  mkdirSync(repo);
+  runGit(repo, ["init"]);
+  runGit(repo, ["commit", "--allow-empty", "-m", "init"]);
+  // A linked worktree's `.git` is a file, and it is a working tree all the same.
+  runGit(repo, ["worktree", "add", path.join(home, "app-linked")]);
+  mkdirSync(path.join(home, "notes"));
+  mkdirSync(path.join(home, "nested", "deep"), { recursive: true });
+  runGit(path.join(home, "nested", "deep"), ["init"]);
+
+  expect(discoverRepos([home]).toSorted()).toEqual([
+    repo,
+    path.join(home, "app-linked"),
+  ]);
+});
+
+test("discovery drops a linked worktree whose repository is gone", () => {
+  const home = createFixtureRepo("stet-home-", { "README.md": "home\n" });
+  const repo = path.join(home, "app");
+  mkdirSync(repo);
+  runGit(repo, ["init"]);
+  runGit(repo, ["commit", "--allow-empty", "-m", "init"]);
+  runGit(repo, ["worktree", "add", path.join(home, "app-linked")]);
+  rmSync(repo, { force: true, recursive: true });
+
+  expect(discoverRepos([home])).toEqual([]);
+});
+
+test("discovery follows a symlinked repository and skips hidden folders", () => {
+  const home = createFixtureRepo("stet-home-", { "README.md": "home\n" });
+  const elsewhere = createFixtureRepo("stet-elsewhere-", { "a.txt": "a\n" });
+  symlinkSync(elsewhere, path.join(home, "linked"));
+  mkdirSync(path.join(home, ".hidden"));
+  runGit(path.join(home, ".hidden"), ["init"]);
+
+  expect(discoverRepos([home])).toEqual([elsewhere]);
+});
+
+test("discovery follows a symlink to a linked worktree whose gitdir is relative", () => {
+  const home = createFixtureRepo("stet-home-", { "README.md": "home\n" });
+  const elsewhere = createFixtureRepo("stet-elsewhere-", { "a.txt": "a\n" });
+  const linked = path.join(elsewhere, "wt");
+  runGit(elsewhere, ["worktree", "add", "-b", "side", linked]);
+  // What `git worktree add --relative-paths` writes, set by hand so the test needs no git 2.48.
+  writeFileSync(path.join(linked, ".git"), "gitdir: ../.git/worktrees/wt\n");
+  symlinkSync(linked, path.join(home, "linked"));
+
+  expect(discoverRepos([home])).toEqual([linked]);
+});
+
+test("a root under ~ resolves against HOME", () => {
+  const home = createFixtureRepo("stet-home-", { "README.md": "home\n" });
+  const repo = path.join(home, "projects", "app");
+  mkdirSync(repo, { recursive: true });
+  runGit(repo, ["init"]);
+  const previous = Bun.env.HOME;
+  Bun.env.HOME = home;
+
+  try {
+    expect(discoverRepos(["~/projects"])).toEqual([repo]);
+  } finally {
+    Bun.env.HOME = previous;
+  }
+});
+
+test("repos order by when git last moved HEAD there", () => {
+  const older = createFixtureRepo("stet-older-", { "a.txt": "a\n" });
+  const newer = createFixtureRepo("stet-newer-", { "b.txt": "b\n" });
+  const past = new Date(Date.now() - 60_000);
+  utimesSync(path.join(older, ".git", "logs", "HEAD"), past, past);
+
+  expect(orderRepos([older, newer])).toEqual([newer, older]);
+});
+
+test("switching to another repository adopts its context and drops a named ref", async () => {
+  const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
+
+  const second = createFixtureRepo(
+    "stet-second-",
+    { "b.txt": "b\n" },
+    { objectFormat: "sha256" }
+  );
+
+  seedState(await loadModel(first, { kind: "all", ref: "main~0" }), {
+    kind: "all",
+    ref: "main~0",
+  });
+
+  await state.switchRoot(second);
+
+  expect(state.repoRoot()).toBe(second);
+  expect(state.mainWorktreePath()).toBe(second);
+  expect(state.emptyTree()).toBe(emptyTreeForFormat("sha256"));
+  expect(state.scope()).toEqual({ kind: "all", ref: "HEAD" });
+});
+
+test("switching back to the launch repository restores its named ref", async () => {
+  const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
+  const second = createFixtureRepo("stet-second-", { "b.txt": "b\n" });
+
+  seedState(await loadModel(first, { kind: "all", ref: "main~0" }), {
+    kind: "all",
+    ref: "main~0",
+  });
+
+  await state.switchRoot(second);
+  // A scope picked after the switch reads the CLI ref the session now holds, not the switch's own.
+  state.selectScope("staged");
+  expect(state.scope()).toEqual({ kind: "staged", ref: "HEAD" });
+
+  await state.switchRoot(first);
+
+  expect(state.repoRoot()).toBe(first);
+  expect(state.scope()).toEqual({ kind: "staged", ref: "main~0" });
+  state.selectScope("all");
+  expect(state.scope()).toEqual({ kind: "all", ref: "main~0" });
+});
+
+test("the worktrees of a bare clone are one repository and keep a named ref", async () => {
+  const source = createFixtureRepo("stet-bare-source-", { "a.txt": "a\n" });
+  const home = createFixtureRepo("stet-bare-home-", { "README.md": "home\n" });
+  const bare = path.join(home, "repo.git");
+  const first = path.join(home, "w1");
+  const second = path.join(home, "w2");
+  runGit(home, ["clone", "--bare", source, bare]);
+  runGit(bare, ["worktree", "add", "--detach", first]);
+  runGit(bare, ["worktree", "add", "--detach", second]);
+
+  const scope = { kind: "all", ref: "main~0" } as const;
+  seedState(await loadModel(first, scope), scope);
+
+  await state.switchRoot(second);
+
+  expect(state.repoRoot()).toBe(second);
+  expect(state.scope()).toEqual({ kind: "all", ref: "main~0" });
+  // A bare clone has no main worktree, so no worktree of it can pass for one.
+  expect(state.mainWorktreePath()).toBe("");
+});
+
+test("switching to a worktree of the same repository keeps a named ref", async () => {
+  const repo = createFixtureRepo("stet-same-", { "a.txt": "a\n" });
+  const linked = path.join(repo, ".wt");
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
+
+  seedState(await loadModel(repo, { kind: "all", ref: "main~0" }), {
+    kind: "all",
+    ref: "main~0",
+  });
+
+  await state.switchRoot(linked);
+
+  expect(state.repoRoot()).toBe(linked);
+  expect(state.scope()).toEqual({ kind: "all", ref: "main~0" });
+});
+
+test("a folder session lists the repositories under its roots and leaves folder mode on a switch", async () => {
+  const home = createFixtureRepo("stet-folder-home-", {
+    "README.md": "home\n",
+  });
+
+  const repo = path.join(home, "app");
+  mkdirSync(repo);
+  writeFileSync(path.join(repo, "app.txt"), "app\n");
+  runGit(repo, ["init"]);
+  runGit(repo, ["add", "."]);
+  runGit(repo, ["commit", "-m", "init"]);
+
+  batch(() => {
+    state.setFolderMode(true);
+    state.setGitModel((model) => ({ ...model, repoRoot: home }));
+    state.setRepoRoot(home);
+    state.setRepoRoots([home]);
+  });
+  state.openWorktreePicker();
+
+  expect(state.worktreePickerTab()).toBe("repos");
+  expect(state.worktreeComboboxResults()).toEqual([
+    { kind: "repo", path: repo },
+  ]);
+
+  await state.switchRoot(repo);
+
+  expect(state.folderMode()).toBe(false);
+  expect(state.repoRoot()).toBe(repo);
+  expect(state.mainWorktreePath()).toBe(repo);
+});

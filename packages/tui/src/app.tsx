@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import path from "node:path";
 
 import type { MouseEvent, Selection, ThemeMode } from "@opentui/core";
 import {
@@ -23,7 +24,7 @@ import { Viewer } from "./components/viewer";
 import { WorktreeCombobox } from "./components/worktree-combobox";
 import { registerWidthMethod } from "./diff/cells";
 import { openInEditor } from "./editor/open";
-import type { Worktree } from "./git/worktree";
+import { discoverRepos, orderRepos } from "./git/repos";
 import { createKeyHandler } from "./keymap";
 import type { LogLevel } from "./log/levels";
 import { exitAfterRestore, quitWithUpdateNotice } from "./shutdown";
@@ -68,6 +69,22 @@ const onNativeSelection = (selection: Selection) => {
   state.clearSelection();
   state.copyCharacters(text);
 };
+
+// A recovery target's name for the notice: its branch when the picker has listed it, else its folder.
+const recoveryLabel = (target: string) => {
+  const cached = state
+    .worktrees()
+    ?.find((worktree) => worktree.path === target);
+
+  return cached === undefined ? path.basename(target) : worktreeLabel(cached);
+};
+
+// Where a recovery can land, what its notice says was lost, and the name the notice gives it.
+interface RecoveryCandidate {
+  label: string;
+  lost: "worktree" | "repository";
+  target: string;
+}
 
 export const App = () => {
   onCleanup(state.cancelPlainProbes);
@@ -133,8 +150,49 @@ export const App = () => {
     void exitAfterRestore(renderer, 0, message);
   };
 
-  // The heartbeat flags a deleted current worktree; recover by switching to the
-  // Main worktree (the parent repo), or exit cleanly when it too is gone.
+  // Nothing recoverable after a deletion. A clean exit (code 0) of a degraded condition reads as a
+  // Warning, not a crash.
+  const giveUp = (text: string) => {
+    quit({ level: "warning", text });
+  };
+
+  // Nobody asked for a recovery switch, so it announces itself; a warning, because losing the tree
+  // Under you is a degraded condition, not a routine move. A target that exists can still fail to
+  // Open (a bare clone kept at `project/.git` makes `project` look like the main worktree), so a
+  // Failed switch moves on to the next candidate. A failed one changes nothing the recovery effect
+  // Reads, so the effect would never run again and leave stet on a dead tree: once every candidate
+  // Has failed it exits, naming the last it could not open, since the alert goes with the screen.
+  const recoverAlong = async (
+    candidates: readonly RecoveryCandidate[],
+    failed?: RecoveryCandidate
+  ): Promise<void> => {
+    const [next, ...rest] = candidates;
+
+    if (next === undefined) {
+      giveUp(
+        failed === undefined
+          ? "stet: worktree deleted, nothing left to inspect"
+          : `stet: ${failed.lost} deleted, couldn't open ${failed.label}`
+      );
+
+      return;
+    }
+
+    const switched = await state.switchRoot(next.target, {
+      label: next.label,
+      successNotice: {
+        level: "warning",
+        text: `${next.lost} deleted, switched to ${next.label}`,
+      },
+    });
+
+    if (!switched) {
+      await recoverAlong(rest, next);
+    }
+  };
+
+  // The heartbeat flags a deleted current worktree; recover by switching to the main worktree, a
+  // Surviving sibling, or another repository under the roots, and exit when none is left.
   createEffect(() => {
     if (!state.currentWorktreeDeleted()) {
       return;
@@ -142,54 +200,56 @@ export const App = () => {
 
     const main = state.mainWorktreePath();
     const root = state.gitModel().repoRoot;
+    const dir = state.commonDir();
+    const repositoryAlive = dir === "" || existsSync(dir);
 
     // The flag can outlive its cause (a fresh model was seeded, or we already
     // Switched away). Act only while something is genuinely gone.
-    if (existsSync(root) && (main === "" || existsSync(main))) {
+    if (
+      existsSync(root) &&
+      repositoryAlive &&
+      (main === "" || existsSync(main))
+    ) {
       state.setCurrentWorktreeDeleted(false);
 
       return;
     }
 
-    // The main worktree survives and isn't where we already are: switch to it.
-    if (main !== "" && main !== root && existsSync(main)) {
-      const cached = state
-        .worktrees()
-        ?.find((worktree) => worktree.path === main);
+    const mains =
+      main !== "" && main !== root && existsSync(main) ? [main] : [];
 
-      const label =
-        cached === undefined
-          ? (main.split("/").pop() ?? main)
-          : worktreeLabel(cached);
+    // Then the other worktrees, most recently active first: the repository lives on in its shared
+    // Git dir while any worktree does, and a bare clone has no main worktree to fall back on.
+    const siblings = repositoryAlive
+      ? [...state.worktreeSummaries()]
+          .filter(([target]) => target !== root && existsSync(target))
+          .toSorted(
+            ([, a], [, b]) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0)
+          )
+          .map(([target]) => target)
+      : [];
 
-      const target: Worktree = cached ?? {
-        bare: false,
-        detached: false,
-        head: "",
-        locked: false,
-        path: main,
-        prunable: false,
-      };
+    const worktrees = [...new Set([...mains, ...siblings])];
 
-      // Nobody asked for this switch, so it has to announce itself; a warning, because losing the
-      // Worktree under you is a degraded condition, not a routine move.
-      void state.switchWorktree(target, {
-        label,
-        successNotice: {
-          level: "warning",
-          text: `worktree deleted, switched to ${label}`,
-        },
-      });
+    // Then, rather than exiting, the most recently active repository under the roots.
+    const survivors = orderRepos(
+      discoverRepos(state.repoRoots()).filter(
+        (repo) => repo !== root && !worktrees.includes(repo)
+      )
+    );
 
-      return;
-    }
-
-    // Nothing recoverable: the repository itself is gone. A clean exit (code 0) of a
-    // Degraded condition reads as a warning, not a crash.
-    quit({
-      level: "warning",
-      text: "stet: worktree deleted, nothing left to inspect",
-    });
+    void recoverAlong([
+      ...worktrees.map((target): RecoveryCandidate => ({
+        label: recoveryLabel(target),
+        lost: "worktree",
+        target,
+      })),
+      ...survivors.map((target): RecoveryCandidate => ({
+        label: path.basename(target),
+        lost: "repository",
+        target,
+      })),
+    ]);
   });
 
   // The terminal's pointer follows what is under it. OSC 22 goes out with a frame, and a pointer

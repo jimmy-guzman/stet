@@ -4,6 +4,16 @@ import { leftPress } from "./mouse";
 import { hoverable } from "./pointer";
 
 /**
+ * A tab's label for an `ActionText`. The active tab is bracketed as well as brightened, so it reads
+ * under NO_COLOR, and an inactive one keeps the brackets' cells, so switching never shifts the row.
+ *
+ * @param name The tab's name.
+ * @param active Whether the tab is the one shown.
+ */
+export const tabLabel = (name: string, active: boolean) =>
+  active ? `[${name}]` : ` ${name} `;
+
+/**
  * A label in the chrome that does what it names when clicked: a bar's hint, a dialog's answer, a
  * footer's key. It lifts to the primary text tier under the pointer, a change of brightness that
  * reads without color, and its text is not selectable, so a press that wobbles copies nothing.

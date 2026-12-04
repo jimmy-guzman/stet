@@ -140,7 +140,6 @@ export const ScopeMenu = () => {
             }}
             onMouseDown={leftPress(() => {
               state.setScopeMenuView("commits");
-              state.setScopeMenuIndex(0);
               state.loadCommits(state.gitModel().repoRoot);
             })}
           >

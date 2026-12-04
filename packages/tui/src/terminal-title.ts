@@ -5,6 +5,14 @@ import { createEffect } from "solid-js";
 
 import { state } from "./state";
 
+// A repository with no main worktree is named after its shared git dir: `repo.git` as `repo`, and a
+// Hidden one (the `project/.bare` layout) after the folder holding it, since `.bare` names nothing.
+const bareRepoName = (commonDir: string) => {
+  const name = path.basename(commonDir, ".git");
+
+  return name.startsWith(".") ? path.basename(path.dirname(commonDir)) : name;
+};
+
 /**
  * Keep the terminal title on the current worktree and repository. The title is a terminal control,
  * so `main.tsx` runs this beside the renderer that set the terminal up, not from App: OpenTUI throws
@@ -30,7 +38,11 @@ export const syncTerminalTitle = (renderer: CliRenderer) => {
       return;
     }
 
-    const repo = path.basename(state.mainWorktreePath()) || dir;
+    const repo =
+      path.basename(state.mainWorktreePath()) ||
+      bareRepoName(state.commonDir()) ||
+      dir;
+
     const segments = dir === repo ? [repo] : [dir, repo];
     renderer.setTerminalTitle([...segments, "stet"].join(" · "));
   });

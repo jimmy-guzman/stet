@@ -37,6 +37,7 @@ Each section of the configuration controls one feature, including the switch tha
   "sidebar": { "open": true, "changesOnly": false, "position": "left" }, // sizes default to the layout
   "update": { "check": true }, // background release check at launch
   "search": { "regex": false, "caseSensitive": false, "scope": "changed" },
+  "repos": { "roots": [] }, // folders of repositories for the `w` list
 }
 ```
 
@@ -53,6 +54,7 @@ Each section of the configuration controls one feature, including the switch tha
 | `search.regex` | `false` | project search starts in regex mode (`ctrl-r` toggles) |
 | `search.caseSensitive` | `false` | project search starts case-sensitive (`ctrl-x` toggles) |
 | `search.scope` | `"changed"` | project search starts over changed files or the whole `"repo"` (`ctrl-g` toggles) |
+| `repos.roots` | `[]` | folders whose repositories the `w` list offers beside the worktrees, for example `["~/GitHub"]`. `ctrl-s` does not write it |
 
 A command-line flag overrides its configuration key for the run that you pass it on.
 

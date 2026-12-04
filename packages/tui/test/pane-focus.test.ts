@@ -110,7 +110,7 @@ test("switching worktrees lands focus on the tree only while the tree is on scre
   state.toggleSidebar();
   expect(state.sidebarOpen()).toBe(false);
 
-  await state.switchWorktree(linked);
+  await state.switchRoot(linked.path);
 
   // The switch seeds the new worktree's focus, and seeding it to the tree unconditionally is
   // The other way focus used to end up on a pane that is not on screen.

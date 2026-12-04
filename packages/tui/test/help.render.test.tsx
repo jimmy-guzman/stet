@@ -150,9 +150,12 @@ describe("help overlay", () => {
 
       // The view swapped: the keybinding descriptions are gone and the marks are explained.
       expect(marks).not.toContain("switch to another git worktree");
-      // The active view is bracketed (a NO_COLOR-safe cue), not just brightened.
-      expect(marks).toContain("[marks]");
+      // The active view is bracketed (a NO_COLOR-safe cue), not just brightened, and the inactive
+      // One keeps the brackets' cells, so the row holds still across the toggle.
+      expect(marks).toContain(" keys  · [marks]");
       expect(marks).toContain("modified");
+      // The footer names the view `tab` moves to, as the worktree picker's does.
+      expect(marks).toContain("⇥ keys · esc close");
 
       mockInput.pressTab();
 
@@ -161,6 +164,8 @@ describe("help overlay", () => {
       );
 
       expect(back).not.toContain("staged and unstaged");
+      expect(back).toContain("[keys] ·  marks ");
+      expect(back).toContain("⇥ marks · esc close");
     } finally {
       renderer.destroy();
     }

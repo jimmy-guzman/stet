@@ -374,13 +374,12 @@ describe("project content search", () => {
       // The help overlay over the pane.
       mockInput.pressKey("?");
       await settleUntil("help over search", (frame) =>
-        frame.includes("esc close · tab switch")
+        frame.includes("⇥ marks · esc close")
       );
       mockInput.pressEscape();
       await settleUntil(
         "help closed, pane intact",
-        (frame) =>
-          !frame.includes("esc close · tab switch") && frame.includes("▸")
+        (frame) => !frame.includes("⇥ marks · esc close") && frame.includes("▸")
       );
     } finally {
       renderer.destroy();

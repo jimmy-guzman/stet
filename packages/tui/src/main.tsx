@@ -24,6 +24,8 @@ import { registerFileSupport } from "./file-support/registry";
 import { GitError } from "./git/errors";
 import type { GitModel } from "./git/model";
 import { unknownRefMessage } from "./git/repo";
+import type { RepoContext } from "./git/repo";
+import { discoverRepos, orderRepos } from "./git/repos";
 import { Git, GitLive } from "./git/service";
 import { defaultExpandedDirectories, expandAncestorsForPath } from "./git/tree";
 import { registerKeybindings } from "./keys/registry";
@@ -193,21 +195,49 @@ try {
 
   const cwd = process.cwd();
 
+  const configRoots = config.repos?.roots ?? [];
+
+  // `home` is the launch directory when it holds repositories, so the picker lists them.
+  type Session = ({ kind: "folder" } | (RepoContext & { kind: "git" })) & {
+    home: string | undefined;
+  };
+
+  // A plain directory holding repositories opens the one most recently worked in, and its siblings
+  // Stay one `w` away. A repository git refuses (`safe.directory`, a damaged git dir) opens the
+  // Directory in folder mode instead, with its repositories still in the picker.
+  const openHome = () => {
+    const [homeRepo] = orderRepos(discoverRepos([cwd]));
+
+    return homeRepo === undefined
+      ? Effect.succeed<Session>({ home: undefined, kind: "folder" })
+      : Git.use((git) => git.repoContext(homeRepo)).pipe(
+          Effect.map((repo): Session => ({ ...repo, home: cwd, kind: "git" })),
+          Effect.orElseSucceed((): Session => ({ home: cwd, kind: "folder" }))
+        );
+  };
+
   const preflight = async () => {
     try {
       return await preflightRuntime.runPromise(
         Git.use((git) => git.repoContext(cwd)).pipe(
-          Effect.matchEffect({
-            onFailure: (error) => {
-              const failure = error.repoFailure;
+          Effect.map((repo): Session => ({
+            kind: "git",
+            ...repo,
+            home: undefined,
+          })),
+          Effect.catch((error) => {
+            const failure = error.repoFailure;
 
-              return !options.requiresGit &&
-                (failure === "not-a-repo" || failure === "missing-git")
-                ? Effect.succeed({ kind: "folder" } as const)
-                : Effect.fail(error);
-            },
-            onSuccess: (repo) =>
-              Effect.succeed({ kind: "git", ...repo } as const),
+            if (
+              options.requiresGit ||
+              (failure !== "not-a-repo" && failure !== "missing-git")
+            ) {
+              return Effect.fail(error);
+            }
+
+            return failure === "not-a-repo"
+              ? openHome()
+              : Effect.succeed<Session>({ home: undefined, kind: "folder" });
           })
         )
       );
@@ -288,13 +318,21 @@ try {
     themeIssues.push(`theme "${activeName}" not found; using the default`);
   }
 
+  const launchCommonDir = context.kind === "git" ? context.commonDir : "";
+
   // The CLI- and config-derived state needs no git, so seed it before the first
   // Paint. A CLI flag wins over its config key for the run it was passed on (the
   // Off-flags only ever turn a feature off, so flag-or-config composes with ||).
   batch(() => {
     state.setScope(options.scope);
     state.setFolderMode(context.kind === "folder");
-    state.setCliBaseRef(options.scope.ref);
+    state.setRepoRoots(
+      context.home === undefined ? configRoots : [context.home, ...configRoots]
+    );
+    // The launch repository's identity goes in with the ref before the first paint, so `cliBaseRef`
+    // Reads the named ref from the start rather than only once the load lands.
+    state.setCommonDir(launchCommonDir);
+    state.setLaunchBase({ commonDir: launchCommonDir, ref: options.scope.ref });
     state.setIconsEnabled(
       options.icons && (config.icons?.enabled ?? configDefaults.icons.enabled)
     );

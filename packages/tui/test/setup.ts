@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach } from "bun:test";
+import { afterAll, afterEach, beforeEach, setSystemTime } from "bun:test";
 
 import { themes } from "@pierre/highlights/themes/loader";
 
@@ -28,10 +28,11 @@ const bundledLoaders = { ...themes };
  * it left set poisoned every file after it, failing unrelated tests on a signal they never touched.
  * Registering here means this runs before any file's own hooks, so no test can inherit another's
  * state, however it ended. The clipboard, cell width, theme, keybinding, and file-support registries, the bundled theme
- * loaders, the pointer, and the active theme signals live outside `state` (their own module state and root),
- * where `resetState` cannot reach them, so they reset here too.
+ * loaders, the pointer, the active theme signals, and Bun's fake clock live outside `state` (their own module state and
+ * root, or the runtime's), where `resetState` cannot reach them, so they reset here too.
  */
 beforeEach(() => {
+  setSystemTime();
   Object.assign(themes, bundledLoaders);
   state.resetState();
   registerClipboard(undefined);

@@ -137,18 +137,11 @@ test("the recent activity timestamp reaches the bar, then drops once it ages out
 // Is how the wiring from `raise` through to the rendered row gets covered here.
 test("a missing worktree raises a persistent alert that outlives its keystroke", () => {
   // The path check is synchronous and bails before any git, so the alert is already up.
-  void state.switchWorktree({
-    bare: false,
-    detached: false,
-    head: "",
-    locked: false,
-    path: "/nowhere/does-not-exist",
-    prunable: false,
-  });
+  void state.switchRoot("/nowhere/does-not-exist");
 
   expect(state.statusBarModel()).toMatchObject({
     category: "persistent-alert",
     level: "warning",
-    message: "missing worktree: /nowhere/does-not-exist",
+    message: "missing folder: /nowhere/does-not-exist",
   });
 });

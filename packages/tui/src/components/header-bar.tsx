@@ -35,20 +35,17 @@ const MIN_BRANCH = 4;
 // The terminal title still carries repo/worktree. This also frees the line for the subject.
 const isCommit = () => state.scope().kind === "commit";
 
+// A worktree that cannot name its main one (every worktree of a bare clone) is still linked, as git
+// calls it, so only the main checkout itself reads as the repository.
 const inWorktree = () => {
-  const main = state.mainWorktreePath();
+  const root = state.gitModel().repoRoot;
 
-  return main !== "" && state.gitModel().repoRoot !== main;
+  return root !== "" && root !== state.mainWorktreePath();
 };
 
-// In a linked worktree the primary token is the worktree folder (usually the branch); in the main
-// Checkout it is the repo (the stable main worktree). The leading glyph says which of the two.
+// The primary token is the checkout's folder: in a linked worktree that is the worktree folder
+// (usually the branch), and in the main checkout it is the repo. The leading glyph says which.
 const worktreeFolder = () => path.basename(state.gitModel().repoRoot);
-
-const primary = () =>
-  inWorktree()
-    ? worktreeFolder()
-    : path.basename(state.mainWorktreePath()) || worktreeFolder();
 
 // The branch shown next to the primary name, except in a worktree whose folder already is the
 // Branch (strict match) where it would just duplicate the primary token.
@@ -82,7 +79,7 @@ const commitSubject = () => {
 // Name is squeezed to its own floor, so on a narrow line both stay readable.
 const scopeText = () => {
   const leftFloor =
-    glyphCells() + Math.min(Bun.stringWidth(primary()), MIN_PRIMARY);
+    glyphCells() + Math.min(Bun.stringWidth(worktreeFolder()), MIN_PRIMARY);
 
   const budget =
     available() -
@@ -102,7 +99,7 @@ const rightText = () => `${scopeText()}${BAR_SEP}${tail()}`;
 // Truncates with an ellipsis instead of pushing the line past the terminal edge.
 const primaryText = () =>
   truncate(
-    primary(),
+    worktreeFolder(),
     available() - Bun.stringWidth(rightText()) - glyphCells()
   );
 

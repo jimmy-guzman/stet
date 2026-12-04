@@ -522,6 +522,7 @@ test("Git.repoContext resolves the repo root, main worktree, and empty tree", as
   );
 
   expect(context).toEqual({
+    commonDir: path.join(repo, ".git"),
     emptyTree: emptyTreeForFormat("sha1"),
     objectFormat: "sha1",
     mainWorktreePath: repo,

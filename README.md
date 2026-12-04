@@ -23,6 +23,7 @@ Stet is the proofreader's mark for "let it stand": strike a word out, add dots b
 - Shows an image or binary file as a metadata card (type, dimensions, size) instead of raw bytes, since a terminal can't render the pixels, and opens it in the OS default app with `O`.
 - Finds text within the open file, and searches file contents across the repo, scoped to the changes or the whole tree.
 - Switches scope from a picker (all changes, staged, unstaged, since launch, or the last commit) and between git worktrees in place.
+- Opens a folder of repositories (such as `~/GitHub`) in the one whose `HEAD` moved most recently, and switches between them from the same picker.
 - Shows which worktree an agent is working in: the picker ranks worktrees by how recently each was touched (an edit, a commit, a checkout), busiest first, each with its age beside it.
 - Watches the filesystem and refreshes as the agent changes files, keeping the current file and selection stable.
 - Marks recent activity and lets you jump to the latest touched file.
@@ -42,7 +43,7 @@ npm i -g @jimmy.codes/stet
 brew install jimmy-guzman/tap/stet
 ```
 
-Run `stet` in any directory. In a Git repository it shows diffs and history. In a plain folder it opens a live file tree and read-only viewer. Press `ctrl-p` to find a file or `ctrl-f` to search its contents. Run `stet upgrade` to update in place.
+Run `stet` in any directory. In a Git repository it shows diffs and history. In a plain folder it opens a live file tree and read-only viewer, or, when the folder holds repositories, the one whose `HEAD` moved most recently. Press `ctrl-p` to find a file or `ctrl-f` to search its contents. Run `stet upgrade` to update in place.
 
 Stet opens the first changed file in the current scope. If the scope has no changes, stet opens the repo's root `README.md` when available.
 

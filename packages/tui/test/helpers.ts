@@ -275,7 +275,12 @@ export const createFixtureRepo = (
     writeFileSync(path.join(repoRoot, file), content);
   }
 
-  runGit(repoRoot, ["init", `--object-format=${objectFormat}`]);
+  // A pinned branch, so a test naming `main` passes whatever `init.defaultBranch` the machine has (CI's is `master`).
+  runGit(repoRoot, [
+    "init",
+    "--initial-branch=main",
+    `--object-format=${objectFormat}`,
+  ]);
   /**
    * Since git 2.47 every commit detaches `git maintenance run --auto`, which can keep writing into
    * `.git` after the commit returns. Racing the sweep's `rmSync`, it re-creates the directory, so the

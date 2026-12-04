@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.3](https://github.com/jimmy-guzman/stet/compare/stet-v0.13.2...stet-v0.13.3) (2026-12-04)
+
+
+### Features
+
+* **tui:** ✨ switch between repos in a folder from the w picker ([#418](https://github.com/jimmy-guzman/stet/issues/418)) ([bf3edbe](https://github.com/jimmy-guzman/stet/commit/bf3edbe88fe85b5cfcf756a55a24c65406ea9823))
+
 ## [0.13.2](https://github.com/jimmy-guzman/stet/compare/stet-v0.13.1...stet-v0.13.2) (2026-11-30)
 
 

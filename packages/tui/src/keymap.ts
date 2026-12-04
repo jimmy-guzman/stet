@@ -195,7 +195,6 @@ const handleScopeMenu: KeyStep = ({ key }) => {
   } else if ((key.name === "return" || key.name === "right") && onCommitsRow) {
     // Drill into the commit list rather than applying a scope.
     state.setScopeMenuView("commits");
-    state.setScopeMenuIndex(0);
     state.loadCommits(state.gitModel().repoRoot);
   } else if (key.name === "return") {
     applyScopeMenuSelection(inCommits);

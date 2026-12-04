@@ -3553,8 +3553,10 @@ const createState = () => {
     commitsLoad += 1;
     const token = commitsLoad;
     // Clear the prior snapshot so nothing can select a stale row while the reload
-    // Is in flight (the "loading" view hides the list, so this never flashes).
+    // Is in flight (the "loading" view hides the list, so this never flashes). The highlight starts
+    // At the top: an index into the old list names no particular row of a new one.
     setCommits([]);
+    setScopeMenuIndex(0);
     setCommitsStatus("loading");
     setCommitsNow(Math.floor(Date.now() / 1000));
 

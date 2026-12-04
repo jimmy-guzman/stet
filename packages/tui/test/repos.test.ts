@@ -265,6 +265,7 @@ test("a switch reloads an open commits drill-down against the new history", asyn
     state.setScopeMenuOpen(true);
     state.setScopeMenuView("commits");
     state.loadCommits(first);
+    state.setScopeMenuIndex(29);
   });
 
   await state.switchRoot(second);
@@ -283,4 +284,5 @@ test("a switch reloads an open commits drill-down against the new history", asyn
   await ready.promise;
 
   expect(state.commits()[0]?.subject).toBe("second repository");
+  expect(state.scopeMenuIndex()).toBe(0);
 });

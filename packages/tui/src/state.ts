@@ -3262,7 +3262,9 @@ const createState = () => {
         Git.use((git) => git.worktreeSummaries(list, root))
       );
 
-      if (epoch !== resetEpoch) {
+      // A pass started before a switch would merge the old repository's worktrees into the new map,
+      // Where the deleted-worktree recovery reads them as siblings.
+      if (epoch !== resetEpoch || root !== gitModel().repoRoot) {
         return;
       }
 
@@ -3275,6 +3277,12 @@ const createState = () => {
   };
 
   const openWorktreePicker = () => {
+    // A Git session's root lands with the startup load, which seeds the launch repository without
+    // Checking for a switch, so no switch may start before it; folder mode seeds its root up front.
+    if (gitModel().repoRoot === "") {
+      return;
+    }
+
     if (folderMode() && repoRoots().length === 0) {
       notify("Switching worktrees needs a Git working tree");
 
@@ -3321,8 +3329,9 @@ const createState = () => {
 
         // The picker's rows, its highlight, and the summaries refresh it kicks all happen after this
         // Await, so a reset that lands mid-list has to stop the lot: without this the refresh would
-        // Merely start late, capture the *new* epoch, and be waved through by its own guard.
-        if (epoch !== resetEpoch) {
+        // Merely start late, capture the *new* epoch, and be waved through by its own guard. A switch
+        // Made meanwhile would get the old repository's rows.
+        if (epoch !== resetEpoch || root !== gitModel().repoRoot) {
           return;
         }
 
@@ -3355,12 +3364,25 @@ const createState = () => {
         });
         void refreshWorktreeSummaries(ordered, root);
       } catch (error) {
-        if (epoch !== resetEpoch) {
+        if (epoch !== resetEpoch || root !== gitModel().repoRoot) {
           return;
         }
 
+        // The repos tab needs no worktree list, so a repository git can no longer list still
+        // Reaches the others.
+        const others = orderRepos(
+          discoverRepos(repoRoots()).filter((repo) => repo !== root)
+        );
+
         batch(() => {
-          setWorktreeComboboxOpen(false);
+          if (others.length === 0) {
+            setWorktreeComboboxOpen(false);
+          } else {
+            setRepos(others);
+            setWorktrees([]);
+            setWorktreePickerTab("repos");
+          }
+
           raise(
             "worktree-list",
             "error",

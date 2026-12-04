@@ -755,6 +755,49 @@ describe("worktree picker", () => {
     }
   }, 20_000);
 
+  test("a bare clone's last deleted worktree reports a worktree lost, wherever recovery lands", async () => {
+    const source = createFixtureRepo("stet-bare-last-src-", { "a.txt": "a\n" });
+    const home = createFixtureRepo("stet-bare-last-", { "x.txt": "x\n" });
+    const bare = path.join(home, "repo.git");
+    const worktree = path.join(home, "w1");
+    const survivor = path.join(home, "survivor-repo");
+    const scope = { kind: "all", ref: "HEAD" } as const;
+    runGit(home, ["clone", "--bare", source, bare]);
+    runGit(bare, ["worktree", "add", "--detach", worktree]);
+    mkdirSync(survivor);
+    writeFileSync(path.join(survivor, "survivor.txt"), "survivor\n");
+    runGit(survivor, ["init"]);
+    runGit(survivor, ["add", "."]);
+    runGit(survivor, ["commit", "-m", "init"]);
+
+    seedState(await loadModel(worktree, scope), scope);
+    state.setRepoRoots([home]);
+
+    const { renderer, renderOnce, captureCharFrame } = await testRender(
+      () => <App />,
+      { height: 30, width: 120 }
+    );
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+      // The bare git dir survives, so only the worktree is gone.
+      rmSync(worktree, { force: true, recursive: true });
+      state.setCurrentWorktreeDeleted(true);
+
+      const landed = await settleUntil(
+        "survivor tree",
+        (frame) =>
+          state.repoRoot() === survivor && frame.includes("survivor.txt")
+      );
+
+      expect(landed).toContain("worktree deleted, switched to survivor-repo");
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
   test("clicking a tab name switches the picker's tab", async () => {
     const repoRoot = createFixtureRepo("stet-picker-click-", {
       "a.txt": "a\n",

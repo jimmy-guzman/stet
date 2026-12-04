@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { batch } from "solid-js";
+import { batch, createEffect, createRoot } from "solid-js";
 
 import { emptyTreeForFormat } from "@/git/repo";
 import { discoverRepos, orderRepos } from "@/git/repos";
@@ -204,4 +204,51 @@ test("a folder session lists the repositories under its roots and leaves folder 
   expect(state.folderMode()).toBe(false);
   expect(state.repoRoot()).toBe(repo);
   expect(state.mainWorktreePath()).toBe(repo);
+});
+
+test("the picker stays shut until the startup load names the repository", () => {
+  state.openWorktreePicker();
+
+  expect(state.worktreeComboboxOpen()).toBe(false);
+});
+
+test("a repository git can no longer list still reaches the others", async () => {
+  const home = createFixtureRepo("stet-unlisted-", { "x.txt": "x\n" });
+  const current = path.join(home, "current-repo");
+  const survivor = path.join(home, "survivor-repo");
+
+  for (const repo of [current, survivor]) {
+    mkdirSync(repo);
+    runGit(repo, ["init"]);
+    runGit(repo, ["commit", "--allow-empty", "-m", "init"]);
+  }
+
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(current, scope), scope);
+  state.setRepoRoots([home]);
+  // `git worktree list` fails once the git dir is gone. The home is a fixture repository too, and git
+  // Would find it from inside `current`.
+  rmSync(path.join(current, ".git"), { force: true, recursive: true });
+  rmSync(path.join(home, ".git"), { force: true, recursive: true });
+
+  state.openWorktreePicker();
+
+  const listed = Promise.withResolvers<undefined>();
+
+  createRoot((dispose) => {
+    createEffect(() => {
+      if (state.worktrees() !== undefined || !state.worktreeComboboxOpen()) {
+        dispose();
+        listed.resolve(undefined);
+      }
+    });
+  });
+
+  await listed.promise;
+
+  expect(state.worktreeComboboxOpen()).toBe(true);
+  expect(state.worktreePickerTab()).toBe("repos");
+  expect(state.worktreeComboboxResults()).toEqual([
+    { kind: "repo", path: survivor },
+  ]);
 });

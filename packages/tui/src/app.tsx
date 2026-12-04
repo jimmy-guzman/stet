@@ -79,10 +79,9 @@ const recoveryLabel = (target: string) => {
   return cached === undefined ? path.basename(target) : worktreeLabel(cached);
 };
 
-// Where a recovery can land, what its notice says was lost, and the name the notice gives it.
+// Where a recovery can land, and the name its notice gives it.
 interface RecoveryCandidate {
   label: string;
-  lost: "worktree" | "repository";
   target: string;
 }
 
@@ -163,6 +162,7 @@ export const App = () => {
   // Reads, so the effect would never run again and leave stet on a dead tree: once every candidate
   // Has failed it exits, naming the last it could not open, since the alert goes with the screen.
   const recoverAlong = async (
+    lost: "worktree" | "repository",
     candidates: readonly RecoveryCandidate[],
     failed?: RecoveryCandidate
   ): Promise<void> => {
@@ -171,8 +171,8 @@ export const App = () => {
     if (next === undefined) {
       giveUp(
         failed === undefined
-          ? "stet: worktree deleted, nothing left to inspect"
-          : `stet: ${failed.lost} deleted, couldn't open ${failed.label}`
+          ? `stet: ${lost} deleted, nothing left to inspect`
+          : `stet: ${lost} deleted, couldn't open ${failed.label}`
       );
 
       return;
@@ -182,12 +182,12 @@ export const App = () => {
       label: next.label,
       successNotice: {
         level: "warning",
-        text: `${next.lost} deleted, switched to ${next.label}`,
+        text: `${lost} deleted, switched to ${next.label}`,
       },
     });
 
     if (!switched) {
-      await recoverAlong(rest, next);
+      await recoverAlong(lost, rest, next);
     }
   };
 
@@ -238,15 +238,15 @@ export const App = () => {
       )
     );
 
-    void recoverAlong([
+    // The notice names what was lost, not where recovery lands: a bare clone's last worktree can go
+    // While its git dir survives, and a move to another repository then lost only a worktree.
+    void recoverAlong(repositoryAlive ? "worktree" : "repository", [
       ...worktrees.map((target): RecoveryCandidate => ({
         label: recoveryLabel(target),
-        lost: "worktree",
         target,
       })),
       ...survivors.map((target): RecoveryCandidate => ({
         label: path.basename(target),
-        lost: "repository",
         target,
       })),
     ]);

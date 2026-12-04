@@ -3811,6 +3811,16 @@ const createState = () => {
             : expandAncestorsForPath(expanded, selected)
         );
         setFullContentPaths(new Set<string>());
+
+        // An open commits drill-down lists the history just left, and selecting a row pins one of
+        // Its SHAs, which another repository need not hold: reload it here, and otherwise drop a load
+        // Still in flight for the old root.
+        if (scopeMenuOpen() && scopeMenuView() === "commits") {
+          loadCommits(fresh.repoRoot);
+        } else {
+          commitsLoad += 1;
+        }
+
         seedNav(selected, { preserveView: true });
         setActivityLog(emptyActivityLog);
         setFocusedPane(sidebarOpen() ? "tree" : viewerFocus());

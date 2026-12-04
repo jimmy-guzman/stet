@@ -252,3 +252,35 @@ test("a repository git can no longer list still reaches the others", async () =>
     { kind: "repo", path: survivor },
   ]);
 });
+
+test("a switch reloads an open commits drill-down against the new history", async () => {
+  const first = createFixtureRepo("stet-commits-first-", { "a.txt": "a\n" });
+  const second = createFixtureRepo("stet-commits-second-", { "b.txt": "b\n" });
+  runGit(second, ["commit", "--allow-empty", "-m", "second repository"]);
+
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(first, scope), scope);
+
+  batch(() => {
+    state.setScopeMenuOpen(true);
+    state.setScopeMenuView("commits");
+    state.loadCommits(first);
+  });
+
+  await state.switchRoot(second);
+
+  const ready = Promise.withResolvers<undefined>();
+
+  createRoot((dispose) => {
+    createEffect(() => {
+      if (state.commitsStatus() !== "loading") {
+        dispose();
+        ready.resolve(undefined);
+      }
+    });
+  });
+
+  await ready.promise;
+
+  expect(state.commits()[0]?.subject).toBe("second repository");
+});

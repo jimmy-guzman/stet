@@ -71,7 +71,7 @@ export default function Page() {
           alt="stet showing the repository tree beside a diff of a changed file"
           width={2560}
           height={1520}
-          priority
+          preload
           sizes="(max-width: 1152px) 100vw, 1152px"
           className="border-fd-border h-auto w-full rounded-xl border shadow-2xl shadow-black/20"
         />

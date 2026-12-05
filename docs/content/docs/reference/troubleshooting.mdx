@@ -6,10 +6,10 @@ description: Fixes for icons that show as boxes, copies that do not reach the cl
 | Problem | Fix |
 | --- | --- |
 | Icons show as boxes | Use a [Nerd Font](https://www.nerdfonts.com/) in your terminal, or start with `--no-icons`. |
-| Nothing pastes after `sent` | Turn on OSC 52 in your terminal. In tmux, also `set -g set-clipboard on`. |
+| Nothing pastes after `sent` | Turn on OSC 52 in your terminal. In tmux, also run `tmux set -g set-clipboard on`. |
 | A copy is gone after you quit, on Linux | Use a clipboard manager, or a terminal with OSC 52. |
 | Images look blocky | Use a terminal with Kitty graphics or Sixel, outside tmux. |
 | Shift-click does not select | Your terminal keeps it. Drag instead. |
 | A configuration change does nothing | stet reads the file at startup. Restart stet, and read the notice in the status bar. |
 | No diffs after `git init` | Restart stet. |
-| `unknown git ref` | Make sure that the ref exists: `git rev-parse --verify <ref>`. |
+| `unknown git ref` | Make sure that the ref exists: `git rev-parse --verify '<ref>^{tree}'`. |

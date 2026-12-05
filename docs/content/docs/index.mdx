@@ -46,10 +46,26 @@ import { Copy, Eye, FileDiff, Search } from "lucide-react";
 
 <Tabs items={["curl", "npm", "homebrew"]}>
   <Tab value="curl">
-    ```sh curl -fsSL https://stet.jimmy.codes/install | bash ```
+
+    ```sh
+    curl -fsSL https://stet.jimmy.codes/install | bash
+    ```
+
   </Tab>
-  <Tab value="npm">```sh npm i -g @jimmy.codes/stet ```</Tab>
-  <Tab value="homebrew">```sh brew install jimmy-guzman/tap/stet ```</Tab>
+  <Tab value="npm">
+
+    ```sh
+    npm i -g @jimmy.codes/stet
+    ```
+
+  </Tab>
+  <Tab value="homebrew">
+
+    ```sh
+    brew install jimmy-guzman/tap/stet
+    ```
+
+  </Tab>
 </Tabs>
 
 Run `stet --version` to make sure that it installed. Run `stet upgrade` to update later.
@@ -65,7 +81,7 @@ stet --no-icons      # no Nerd Font icons
 stet --wrap          # wrap long lines
 ```
 
-Run stet in the folder that the agent works in. In a folder of repositories, stet opens the one that changed most recently. Outside Git, it browses the folder.
+Run stet in the folder that the agent works in. In a folder of repositories, stet opens the one whose `HEAD` moved most recently. Outside Git, it browses the folder.
 
 Press `?` for the keys. Press `ctrl-s` to [save your settings](/docs/reference/configuration#save-from-the-app).
 

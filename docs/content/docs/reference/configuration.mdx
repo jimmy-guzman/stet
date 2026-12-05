@@ -101,7 +101,7 @@ To add a theme, put a [Zed theme](https://zed.dev/docs/extensions/themes) file i
 
 A file entry matches by `filenames`, `globs`, `extensions` (no dot), or `dotfiles`. The most specific match wins: filename, then glob, then extension, then dotfile. A glob with `/` matches the path from the repository root. Matching ignores case unless `caseSensitive` is `true`.
 
-Use a built-in name to change that entry, and `false` to remove it or a facet. See [Languages](/docs/reference/languages) for the built-ins.
+At the same level, your entries win over the built-ins. Set `syntax` or `icon` to `false` to turn it off for the files an entry matches.
 
 ## Environment variables
 

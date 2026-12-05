@@ -15,15 +15,15 @@ description: Open any file, find text in it, search the repository, and go back.
 
 ## Search the repository
 
-`ctrl-f` searches the changed files. Press `ctrl-g` to search every file. The filter field takes path patterns, such as `src/ !*.test.ts`.
+`ctrl-f` searches the changed files. In a Git repository, press `ctrl-g` to search every file that Git tracks or does not ignore. The filter field takes path patterns, such as `src/ !*.test.ts`.
 
 ![Project content search listing matches for a term across several files](/screenshots/search.png)
 
-| Key      | Action                   |
-| -------- | ------------------------ |
-| `ctrl-x` | match case               |
-| `ctrl-r` | use a regular expression |
-| `enter`  | open the match           |
-| `esc`    | close the search         |
+| Key      | Action                              |
+| -------- | ----------------------------------- |
+| `ctrl-x` | match case                          |
+| `ctrl-r` | use a regular expression (Git only) |
+| `enter`  | open the match                      |
+| `esc`    | close the search                    |
 
 stet keeps your search. Press `ctrl-f` to return to it.

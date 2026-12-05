@@ -54,8 +54,8 @@ const TAPES = path.resolve(tmpdir(), "stet-screenshots");
 const BASE_REF = "f1e0d21";
 
 /**
- * A throwaway image for the binary-preview shot: an untracked PNG so the viewer renders its
- * metadata card (type, dimensions, size) instead of a diff. Generated with ffmpeg (already required
+ * A throwaway image for the binary-preview shot: an untracked PNG so the viewer draws it above its
+ * metadata (type, dimensions, size) instead of a diff. Generated with ffmpeg (already required
  * by VHS) at a legible size, and planted only for that shot so it never shows up in another tree.
  */
 const IMAGE_FIXTURE = `${REPO}/packages/tui/_demo-image.png`;
@@ -291,9 +291,9 @@ const screens = [
   },
   {
     /**
-     * Open the planted demo image. A terminal can't render pixels, so the viewer shows the metadata
-     * card (type, dimensions, size) with the open-externally affordance instead of a blank diff
-     * pane. The image is untracked, so it reads as an added binary.
+     * Open the planted demo image. The viewer draws it above its metadata (type, dimensions, size)
+     * and the open-externally affordance instead of a blank diff pane. The image is untracked, so
+     * it reads as an added binary.
      */
     imageFixture: true,
     name: "binary-preview",
@@ -376,8 +376,12 @@ const tapeFor = (screen: (typeof screens)[number]) =>
 const {
   FORCE_COLOR: _forceColor,
   NO_COLOR: _noColor,
-  ...captureEnv
+  ...callerEnv
 } = process.env;
+
+// VHS's ttyd answers as a Sixel terminal, so OpenTUI draws images in Sixel, but VHS captures only
+// xterm.js's text and cursor layers and drops the image layer Sixel paints on. Blocks are text.
+const captureEnv = { ...callerEnv, OPENTUI_IMAGE_PROTOCOL: "blocks" };
 
 const run = async (cmd: string, cmdArgs: string[], cwd = TAPES) => {
   const proc = Bun.spawn([cmd, ...cmdArgs], {
@@ -417,8 +421,17 @@ const writeImageFixture = async () => {
     );
   }
 
-  // A real PNG (ffmpeg's test pattern) so the card reports honest dimensions and a plausible size,
-  // Rather than a hand-built header. ffmpeg already ships with VHS, so it adds no new dependency.
+  // A real PNG so the card reports honest dimensions and a plausible size, rather than a hand-built
+  // header. ffmpeg already ships with VHS, so it adds no new dependency. The picture is a flat
+  // landscape (sky, sun, two hills) because the capture draws it in blocks, where large flat shapes
+  // still read and a detailed source (ffmpeg's test pattern, a fractal) looks like a broken screen.
+  const front = "gt(Y,330+40*sin(X/70))";
+  const back = "gt(Y,250+60*sin(X/130+1))";
+  const sun = "lt(hypot(X-600,Y-140),60)";
+
+  const shade = (hill: number, ridge: number, light: number, sky: string) =>
+    `'if(${front},${hill},if(${back},${ridge},if(${sun},${light},${sky})))'`;
+
   try {
     await run("ffmpeg", [
       "-loglevel",
@@ -426,7 +439,7 @@ const writeImageFixture = async () => {
       "-f",
       "lavfi",
       "-i",
-      "testsrc=size=800x450",
+      `color=c=black:s=800x450,format=rgb24,geq=r=${shade(46, 74, 250, "110+Y*0.2")}:g=${shade(125, 96, 204, "170+Y*0.12")}:b=${shade(80, 140, 90, "235")}`,
       "-frames:v",
       "1",
       "-y",

@@ -446,7 +446,11 @@ describe("binaryMeta reads both sides' size and dimensions", () => {
     const file = await changedFile(repoRoot, scope, "logo.png");
     expect(file.binary).toBe(true);
     expect(await loadBinaryMeta(repoRoot, scope, file)).toEqual({
-      newSide: { bytes: 24, image: { format: "PNG", height: 8, width: 16 } },
+      newSide: {
+        bytes: 24,
+        data: png(16, 8),
+        image: { format: "PNG", height: 8, width: 16 },
+      },
       oldSide: undefined,
     });
   });
@@ -462,7 +466,11 @@ describe("binaryMeta reads both sides' size and dimensions", () => {
     const file = await changedFile(repoRoot, scope, "logo.png");
     expect(await loadBinaryMeta(repoRoot, scope, file)).toEqual({
       newSide: undefined,
-      oldSide: { bytes: 24, image: { format: "PNG", height: 8, width: 16 } },
+      oldSide: {
+        bytes: 24,
+        data: png(16, 8),
+        image: { format: "PNG", height: 8, width: 16 },
+      },
     });
   });
 
@@ -476,8 +484,35 @@ describe("binaryMeta reads both sides' size and dimensions", () => {
     const scope: DiffScope = { kind: "all", ref: "HEAD" };
     const file = await changedFile(repoRoot, scope, "logo.png");
     expect(await loadBinaryMeta(repoRoot, scope, file)).toEqual({
-      newSide: { bytes: 124, image: { format: "PNG", height: 16, width: 32 } },
-      oldSide: { bytes: 24, image: { format: "PNG", height: 8, width: 16 } },
+      newSide: {
+        bytes: 124,
+        data: png(32, 16, 100),
+        image: { format: "PNG", height: 16, width: 32 },
+      },
+      oldSide: {
+        bytes: 24,
+        data: png(16, 8),
+        image: { format: "PNG", height: 8, width: 16 },
+      },
+    });
+  });
+
+  test("an oversized side still counts as present, with its size", async () => {
+    const repoRoot = createFixtureRepo("stet-bm-big-", { "keep.ts": "keep\n" });
+    writeFileSync(path.join(repoRoot, "logo.png"), png(16, 8));
+    runGit(repoRoot, ["add", "logo.png"]);
+    runGit(repoRoot, ["commit", "-m", "add logo"]);
+    writeFileSync(path.join(repoRoot, "logo.png"), png(16, 8, 10_000_000));
+
+    const scope: DiffScope = { kind: "all", ref: "HEAD" };
+    const file = await changedFile(repoRoot, scope, "logo.png");
+    expect(await loadBinaryMeta(repoRoot, scope, file)).toEqual({
+      newSide: { bytes: 10_000_024 },
+      oldSide: {
+        bytes: 24,
+        data: png(16, 8),
+        image: { format: "PNG", height: 8, width: 16 },
+      },
     });
   });
 });

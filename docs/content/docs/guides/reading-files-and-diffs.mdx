@@ -15,9 +15,11 @@ A changed file opens as a diff. In a modified line, the words that changed have 
 
 ## Binary and image files
 
-A terminal cannot show an image. Instead of the raw bytes, stet shows a card with the type, the dimensions, and the size of the file. For a changed image, the card shows the old and new values side by side. Press `O` to open the file in your default app, for example an image viewer or a PDF reader.
+stet draws PNG, JPEG, WebP, and GIF images in the viewer, with the type, the dimensions, and the size of the file below them. A changed image shows the old version on the left and the new version on the right. When the terminal reports its pixel size, an image is never drawn larger than its own, so a small icon stays small. Terminals that support the Kitty graphics protocol or Sixel show the real pixels. Other terminals and tmux show an approximation made of block characters.
 
-![stet showing an image file's type, dimensions, and size instead of raw bytes](/screenshots/binary-preview.png)
+Other binary files, and images stet cannot decode, show the type, the dimensions, and the size without a picture. A changed image is drawn only when both versions can be: if either one cannot be decoded or is too large to read, neither is drawn. Press `O` to open the file in your default app, for example an image viewer or a PDF reader.
+
+![stet drawing an image above its type, dimensions, and size](/screenshots/binary-preview.png)
 
 ## Fold code
 

@@ -110,7 +110,11 @@ const binaryPreview = () => {
     return {
       diff: undefined,
       path: view.path,
-      single: { bytes: content.bytes, image: content.image },
+      single: {
+        bytes: content.bytes,
+        data: content.data,
+        image: content.image,
+      },
     };
   }
 

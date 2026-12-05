@@ -189,6 +189,7 @@ describe("classifySideBytes", () => {
 
   test("classifies an oversized side as too-large without decoding", () => {
     expect(classifySideBytes(new Uint8Array(10_000_001))).toEqual({
+      bytes: 10_000_001,
       kind: "too-large",
     });
   });
@@ -312,7 +313,10 @@ describe("buildDiffInput", () => {
       buildDiffInput(file("a.txt"), { kind: "missing" }, text("x\n"))
     ).toBeUndefined();
     expect(
-      buildDiffInput(file("a.txt"), text("x\n"), { kind: "too-large" })
+      buildDiffInput(file("a.txt"), text("x\n"), {
+        bytes: 10_000_001,
+        kind: "too-large",
+      })
     ).toBeUndefined();
   });
 

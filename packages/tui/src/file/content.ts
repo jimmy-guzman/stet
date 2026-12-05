@@ -12,7 +12,7 @@ export type FileContent =
       truncated: boolean;
       fingerprint?: bigint;
     }
-  | { kind: "binary"; bytes: number; image?: ImageMeta }
+  | { kind: "binary"; bytes: number; image?: ImageMeta; data?: Uint8Array }
   | { kind: "missing" }
   | { kind: "too-large"; bytes: number };
 
@@ -114,7 +114,16 @@ export const classifyFileBytes = (
   }
 
   if (bytes.subarray(0, 8000).includes(0)) {
-    return { bytes: bytes.byteLength, image: imageMeta(bytes), kind: "binary" };
+    const image = imageMeta(bytes);
+
+    // A copy, because a folder read returns a view into a 1 MB scratch buffer, which keeping
+    // the image would pin for as long as the viewer holds it.
+    return {
+      bytes: bytes.byteLength,
+      data: image === undefined ? undefined : Uint8Array.from(bytes),
+      image,
+      kind: "binary",
+    };
   }
 
   return fingerprintedText(new TextDecoder().decode(bytes), bytes, options);

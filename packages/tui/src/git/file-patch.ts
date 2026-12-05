@@ -18,8 +18,8 @@ export type PatchSide =
 
 export type SideContent =
   | { kind: "text"; text: string; objectId?: string }
-  | { kind: "binary"; bytes: number; image?: ImageMeta }
-  | { kind: "too-large" }
+  | { kind: "binary"; bytes: number; image?: ImageMeta; data?: Uint8Array }
+  | { kind: "too-large"; bytes: number }
   | { kind: "missing" };
 
 /** One side of an in-process diff: its repo-relative path and full text. */
@@ -40,10 +40,14 @@ export type DiffInput =
   | { patch: string }
   | { files: { oldFile: DiffFile | null; newFile: DiffFile | null } };
 
-/** A binary side's size and (for a recognized image) pixel dimensions, for the viewer placeholder. */
+/**
+ * A binary side's size and, for a recognized image, its pixel dimensions and encoded bytes, which
+ * the viewer's preview draws.
+ */
 export interface SideMeta {
   bytes: number;
   image?: ImageMeta;
+  data?: Uint8Array;
 }
 
 /**
@@ -78,12 +82,16 @@ export const diffBaseIdentity = (input: DiffInput): string | undefined => {
 
 /**
  * A fetched side's binary metadata, or `undefined` when the side is not binary (the fabricated
- * empty side of an add/delete, which classifies as empty text, and thus has no size to show).
+ * empty side of an add/delete, which classifies as empty text, and thus has no size to show). An
+ * oversized side is still present, so it reports its size rather than reading as added or deleted.
  */
-export const sideMeta = (content: SideContent): SideMeta | undefined =>
-  content.kind === "binary"
-    ? { bytes: content.bytes, image: content.image }
-    : undefined;
+export const sideMeta = (content: SideContent): SideMeta | undefined => {
+  if (content.kind === "binary") {
+    return { bytes: content.bytes, data: content.data, image: content.image };
+  }
+
+  return content.kind === "too-large" ? { bytes: content.bytes } : undefined;
+};
 
 // Sides above this size are not decoded or diffed in-process; the git fallback
 // Handles them as it always has. 10x the viewer's own file cap: generous enough
@@ -146,11 +154,18 @@ export const classifySideBytes = (
   format?: GitObjectFormat
 ): SideContent => {
   if (bytes.byteLength > MAX_SIDE_BYTES) {
-    return { kind: "too-large" };
+    return { bytes: bytes.byteLength, kind: "too-large" };
   }
 
   if (bytes.subarray(0, 8000).includes(0)) {
-    return { bytes: bytes.byteLength, image: imageMeta(bytes), kind: "binary" };
+    const image = imageMeta(bytes);
+
+    return {
+      bytes: bytes.byteLength,
+      data: image === undefined ? undefined : bytes,
+      image,
+      kind: "binary",
+    };
   }
 
   const text: SideContent = { kind: "text", text: decoder.decode(bytes) };
@@ -187,7 +202,7 @@ export const readWorktreeSide = async (
     }
 
     if (stat.size > MAX_SIDE_BYTES) {
-      return { kind: "too-large" };
+      return { bytes: stat.size, kind: "too-large" };
     }
 
     return classifySideBytes(await readFile(absolutePath));

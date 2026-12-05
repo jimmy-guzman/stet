@@ -20,7 +20,7 @@ Stet is the proofreader's mark for "let it stand": strike a word out, add dots b
 - Marks changed files in place, with staged, unstaged, mixed, and untracked states.
 - Opens unchanged files read-only, with syntax highlighting for about 190 languages.
 - Opens changed files as diffs, with the changed words in each modified line marked, and a toggle for the full file.
-- Shows an image or binary file as a metadata card (type, dimensions, size) instead of raw bytes, since a terminal can't render the pixels, and opens it in the OS default app with `O`.
+- Draws a PNG, JPEG, WebP, or GIF image above its type, dimensions, and size (a changed image shows its old and new versions side by side), shows any other binary file as that metadata alone, and opens either in the OS default app with `O`.
 - Finds text within the open file, and searches file contents across the repo, scoped to the changes or the whole tree.
 - Switches scope from a picker (all changes, staged, unstaged, since launch, or the last commit) and between git worktrees in place.
 - Opens a folder of repositories (such as `~/GitHub`) in the one whose `HEAD` moved most recently, and switches between them from the same picker.

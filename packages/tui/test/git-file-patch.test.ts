@@ -24,7 +24,11 @@ const file = (
   ...overrides,
 });
 
-const text = (value: string): SideContent => ({ kind: "text", text: value });
+const text = (value: string): SideContent => ({
+  bytes: value.length,
+  kind: "text",
+  text: value,
+});
 
 const rows = async (input: DiffInput | undefined) => {
   if (input === undefined) {
@@ -171,10 +175,12 @@ describe("fileDiffSides", () => {
 describe("classifySideBytes", () => {
   test("decodes text preserving the trailing newline", () => {
     expect(classifySideBytes(new TextEncoder().encode("a\nb\n"))).toEqual({
+      bytes: 4,
       kind: "text",
       text: "a\nb\n",
     });
     expect(classifySideBytes(new TextEncoder().encode("no newline"))).toEqual({
+      bytes: 10,
       kind: "text",
       text: "no newline",
     });

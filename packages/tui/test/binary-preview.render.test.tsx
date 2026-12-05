@@ -416,4 +416,41 @@ describe("binary preview", () => {
       renderer.destroy();
     }
   });
+
+  test("a text file that became an image draws neither side", async () => {
+    const repoRoot = createFixtureRepo("binary-retype-", {
+      "keep.ts": "keep\n",
+      "logo.png": "not an image yet\n",
+    });
+
+    writeFileSync(path.join(repoRoot, "logo.png"), solidPng(16, 16));
+
+    const model = await loadModel(repoRoot, { kind: "all", ref: "HEAD" });
+    seedState(model, { kind: "all", ref: "HEAD" });
+    state.selectFile("logo.png");
+
+    const { renderer, renderOnce, captureCharFrame } = await testRender(
+      () => <App />,
+      {
+        height: 32,
+        width: 110,
+      }
+    );
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      const frame = await settleUntil("retyped preview", (current) =>
+        current.includes("open externally")
+      );
+
+      // The text side existed, so the image is not the file's only version.
+      expect(frame).not.toContain("█");
+      expect(frame).not.toContain("added");
+      expect(frame).toContain("PNG image");
+      expect(frame).toContain("17 B  ->  16x16");
+    } finally {
+      renderer.destroy();
+    }
+  });
 });

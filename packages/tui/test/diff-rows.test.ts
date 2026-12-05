@@ -26,8 +26,8 @@ const NEW = OLD.replace("const a11 = 11;", "const a11 = 110;");
 const built = (oldText: string, newText: string) => {
   const result = buildDiffInput(
     modified,
-    { kind: "text", text: oldText },
-    { kind: "text", text: newText }
+    { bytes: oldText.length, kind: "text", text: oldText },
+    { bytes: newText.length, kind: "text", text: newText }
   );
 
   if (result === undefined || !("files" in result)) {

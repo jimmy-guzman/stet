@@ -221,7 +221,7 @@ export const GitLive = Layer.effect(
         );
       }
 
-      return Effect.succeed({ kind: "text", text: "" });
+      return Effect.succeed({ bytes: 0, kind: "text", text: "" });
     };
 
     const worktreeContentChanged = (
@@ -377,8 +377,8 @@ export const GitLive = Layer.effect(
           { concurrency: "unbounded" }
         ).pipe(
           Effect.map(([oldContent, newContent]) => ({
-            newSide: sideMeta(newContent),
-            oldSide: sideMeta(oldContent),
+            newSide: sideMeta(newSide, newContent),
+            oldSide: sideMeta(oldSide, oldContent),
           })),
           Effect.mapError(toGitError)
         );

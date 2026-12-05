@@ -17,7 +17,7 @@ export type PatchSide =
   | { kind: "empty" };
 
 export type SideContent =
-  | { kind: "text"; text: string; objectId?: string }
+  | { kind: "text"; text: string; bytes: number; objectId?: string }
   | { kind: "binary"; bytes: number; image?: ImageMeta; data?: Uint8Array }
   | { kind: "too-large"; bytes: number }
   | { kind: "missing" };
@@ -81,16 +81,24 @@ export const diffBaseIdentity = (input: DiffInput): string | undefined => {
 };
 
 /**
- * A fetched side's binary metadata, or `undefined` when the side is not binary (the fabricated
- * empty side of an add/delete, which classifies as empty text, and thus has no size to show). An
- * oversized side is still present, so it reports its size rather than reading as added or deleted.
+ * A fetched side's binary metadata, or `undefined` only for the fabricated empty side of an add or
+ * delete. Decided by the endpoint, never the content: an existing empty text file reads the same
+ * as that fabricated side, and every side that exists (text, oversized, unreadable) must still
+ * count, or the preview draws the other side alone and labels a retyped file added or deleted.
  */
-export const sideMeta = (content: SideContent): SideMeta | undefined => {
+export const sideMeta = (
+  side: PatchSide,
+  content: SideContent
+): SideMeta | undefined => {
+  if (side.kind === "empty") {
+    return undefined;
+  }
+
   if (content.kind === "binary") {
     return { bytes: content.bytes, data: content.data, image: content.image };
   }
 
-  return content.kind === "too-large" ? { bytes: content.bytes } : undefined;
+  return { bytes: content.kind === "missing" ? 0 : content.bytes };
 };
 
 // Sides above this size are not decoded or diffed in-process; the git fallback
@@ -168,7 +176,11 @@ export const classifySideBytes = (
     };
   }
 
-  const text: SideContent = { kind: "text", text: decoder.decode(bytes) };
+  const text: SideContent = {
+    bytes: bytes.byteLength,
+    kind: "text",
+    text: decoder.decode(bytes),
+  };
 
   if (format !== undefined) {
     text.objectId = new Bun.CryptoHasher(format)
@@ -194,7 +206,13 @@ export const readWorktreeSide = async (
     const stat = await lstat(absolutePath);
 
     if (stat.isSymbolicLink()) {
-      return { kind: "text", text: await readlink(absolutePath) };
+      const target = await readlink(absolutePath, { encoding: "buffer" });
+
+      return {
+        bytes: target.byteLength,
+        kind: "text",
+        text: decoder.decode(target),
+      };
     }
 
     if (!stat.isFile()) {

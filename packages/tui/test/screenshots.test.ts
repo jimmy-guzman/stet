@@ -161,29 +161,29 @@ describe("screenshot generator", () => {
     expect(existsSync(fixture.configDir)).toBe(false);
   });
 
-  test("keeps the preview, fold, and unchanged file tapes on their intended targets", async () => {
+  test("keeps the hero, preview, and fold tapes on their intended targets", async () => {
     const fixture = captureFixture();
     fixture.useGit();
 
-    const result = fixture.capture(["theme-switcher", "folding", "read-only"]);
+    const result = fixture.capture(["stet", "theme-switcher", "folding"]);
 
     expect(result.exitCode).toBe(0);
 
-    const [theme, folding, readOnlyTape] = await Promise.all([
+    const [hero, theme, folding] = await Promise.all([
+      fixture.readTape("stet"),
       fixture.readTape("theme-switcher"),
       fixture.readTape("folding"),
-      fixture.readTape("read-only"),
     ]);
 
     expect(theme).toContain('Type "catppuccin-mocha"');
     expect(folding).toContain('Type "layout/regions"');
     expect(folding).toContain('Type "computeLayout = ("');
     expect(folding).toContain('Type "z"');
-    expect(readOnlyTape).toContain('Type "relative-time.test"');
-    expect(readOnlyTape).toContain(
+    expect(hero).toContain('Type "src/git/model"');
+    expect(hero).toContain(
       `cd ${fixture.captureRepo}/.claude/worktrees/tidy-layout/packages/tui &&`
     );
-    expect(await fixture.captureFile("read-only").json()).toMatchObject({
+    expect(await fixture.captureFile("stet").json()).toMatchObject({
       config: { theme: "stet-dark" },
     });
   });

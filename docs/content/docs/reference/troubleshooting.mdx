@@ -1,0 +1,50 @@
+---
+title: Troubleshooting
+description: Fixes for icons that show as boxes, copies that do not reach the clipboard, blocky images, and problems in the configuration.
+---
+
+## Icons show as empty boxes
+
+The file-type icons in the tree are [Nerd Font](https://www.nerdfonts.com/) glyphs. If your terminal font has no Nerd Font glyphs, each icon shows as a box or a question mark.
+
+1. Install a Nerd Font and select it in your terminal.
+2. If you cannot change the font, start stet with `--no-icons`.
+3. To keep icons off, press `ctrl-s` after you start with `--no-icons`, or set `icons.enabled` to `false` in your [configuration](/docs/reference/configuration#features).
+
+## A copy does not reach the clipboard
+
+After a copy, the status bar says `copied` or `sent`. `copied` means that the text is on the system clipboard. `sent` means that stet sent the text only to the terminal, for example over SSH.
+
+1. If the status bar says `sent`, make sure that your terminal supports OSC 52 and that the support is on.
+2. If you use tmux, set `set -g set-clipboard on` in your tmux configuration, so that tmux passes OSC 52 to the terminal.
+3. On Linux, the text can go away when you quit stet. Use a clipboard manager, or a terminal that supports OSC 52.
+
+## Images look blocky
+
+stet draws images with the Kitty graphics protocol or Sixel when the terminal supports one of them. Other terminals, and terminals inside tmux, get an approximation made of block characters. To see the real pixels, use a terminal that supports Kitty graphics or Sixel, outside tmux. Press `O` to open the image in the default app of your system.
+
+## The pointer shape does not change
+
+stet sets the pointer shape with the OSC 22 escape sequence: a hand over things that you can click, and a text cursor over text. If your terminal does not support OSC 22, the pointer keeps its usual shape. Clicks, drags, and the wheel still work.
+
+## Shift-click does not extend a selection
+
+Many terminals keep `Shift` and the mouse for their own text selection, and do not send it to stet. Drag to select instead. Drag works in each terminal that sends mouse events.
+
+## The configuration has a problem
+
+A problem in the configuration never stops stet from starting. stet shows the first problem in a notice in the status bar.
+
+- An invalid value affects only its own section. That section uses its defaults, and the rest of the configuration applies.
+- An unknown or misspelled key shows in the notice.
+- If the file is not valid JSONC, stet uses all the defaults. Correct the syntax error, then start stet again.
+
+stet reads the configuration only at startup. After you edit the file by hand, quit and start stet again. [Configuration](/docs/reference/configuration#location) gives the location of the file.
+
+## Git features are missing
+
+If stet starts in a folder that is not a Git repository and holds no repositories, it opens the folder for browsing. Diffs, scopes, worktrees, and change marks are not available there.
+
+- If you ran `git init` while stet was open, quit and start stet again.
+- If stet says `unknown git ref`, Git does not know the ref that you passed. Run `git rev-parse <ref>` to make sure that the ref exists.
+- If `git` is not installed, stet opens the folder for browsing. A ref, `--staged`, or `--unstaged` then stops stet with an error, because each one needs Git.

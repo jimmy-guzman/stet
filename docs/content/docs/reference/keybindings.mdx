@@ -3,7 +3,7 @@ title: Keybindings
 description: Each stet shortcut that you can rebind, grouped by what it acts on. Press ? in the app for the shortcuts available in the current mode.
 ---
 
-You can do everything in stet with the keyboard. Press `?` to see shortcuts for the current mode. The marks legend is available in Git sessions. Overlays (pickers, menus, and the quit confirmation) show their own keys in a hint row at their bottom edge. This page does not repeat those keys.
+You can do everything in stet with the keyboard. Press `?` to see the keys for the current view. Overlays, such as pickers, menus, and the quit confirmation, show their own keys in a hint row at their bottom edge. This page does not repeat those keys.
 
 {/* GENERATED-KEYS: edit src/help/keys.ts then run bun run gen:keys */}
 
@@ -118,12 +118,9 @@ You can also use the mouse:
 - Click a hint in the status bar to do what it names, such as `? help`. Click the recent file to open it.
 - Click the viewer's line counts (`+12 -3`) to switch between the diff and the full file.
 - Use the back and forward side buttons of your mouse to move through the viewer history, as `<` and `>` do.
-- Right-click a tree row, viewer line, search result, or binary preview to open its context menu. The menu lists the actions that apply there. `Shift+F10` opens the same menu on the focused pane. While a menu is open, a click anywhere else only closes it.
+- Drag across text to select and copy it.
+- Right-click a tree row, viewer line, search result, or binary file preview to open its context menu.
 
-The pointer shape shows what a press does. It is a hand over things you can click, a text cursor over text you can select, and a resize cursor over the divider. Rows that you can click also highlight under the pointer. A scrollbar brightens under the pointer and while you drag it. Your terminal must support pointer shapes (OSC 22) for the shape to change.
+The pointer shape shows what a press does. It is a hand over things that you can click and a text cursor over text that you can select. Over the divider, it is a resize cursor. Rows that you can click also highlight under the pointer. Your terminal must support OSC 22 for the shape to change.
 
-![The viewer's context menu listing its copy and open actions](/screenshots/context-menu.png)
-
-The menu shows only the actions that apply where you open it, so it can be shorter. For example, a folder in the tree offers only Copy path. The menu shows no disabled items.
-
-Drag across text in the viewer to select it. stet copies it when you release the button. See [Select and copy](/docs/guides/reading-files-and-diffs#select-and-copy) for the other gestures. If you hold the pointer past the top or bottom of the viewer, the viewer scrolls and the selection continues. When long lines do not wrap, the left and right edges also scroll, except in a selection of whole lines. If the terminal forwards `Shift+mouse`, a shift-click extends the selection. Some terminals keep that gesture for their own text selection.
+[Point the agent at code](/docs/workflow/point-the-agent#select-text-with-the-mouse) describes the gestures that select and copy text, and the context menu.

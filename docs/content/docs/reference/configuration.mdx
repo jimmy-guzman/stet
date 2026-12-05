@@ -5,7 +5,7 @@ description: Set features, themes, editors, file associations, and icons.
 
 import { Callout } from "fumadocs-ui/components/callout";
 
-A configuration file is optional. Without one, stet uses the `system` theme, which it builds from the colors of your terminal. If the terminal does not report its colors, stet uses `stet-dark` or `stet-light` to match its appearance. stet reads the editor commands from environment variables, and uses `vim` if no terminal editor is set.
+A configuration file is optional. Without one, stet uses the `system` theme, which it builds from the colors of your terminal. If the terminal does not report its colors, stet uses `stet-dark` or `stet-light` to match its appearance. If no terminal editor is set, stet reads the editor from environment variables, then uses `vim`.
 
 ## Location
 
@@ -25,6 +25,25 @@ If `$XDG_CONFIG_HOME` is set, stet uses it in place of `~/.config`. If `config.j
   file is not valid JSONC, stet cannot read any of it. In that case, stet uses
   its built-in defaults and reports the parse error in the same way.
 </Callout>
+
+## Save from the app
+
+You do not have to write the configuration by hand. Set up stet the way that you like it, then press `ctrl-s` in any view. stet writes your current settings to the configuration.
+
+![The status bar confirming ctrl-s saved the changed settings to the configuration file](/screenshots/save-settings.png)
+
+`ctrl-s` saves these settings:
+
+- The theme
+- Icons on or off
+- Line wrap
+- The tree: open or closed, its edge, its sizes, and the changes-only filter
+- The search toggles
+- An `--editor` or `--ide` flag that you passed for this run
+
+stet writes only the keys that differ from the file. Each write is a small edit that keeps your comments, and the status bar names what changed. stet never writes an editor that it found in `$EDITOR` or a similar environment variable. It writes only a flag that you passed.
+
+If no configuration file exists and a setting differs from its default, `ctrl-s` creates the file. If all settings match their defaults, `ctrl-s` writes no file. If the file is not valid JSONC, stet does not change it.
 
 ## Features
 
@@ -56,15 +75,9 @@ Each section of the configuration controls one feature, including the switch tha
 | `search.scope` | `"changed"` | project search starts over changed files or the whole `"repo"` (`ctrl-g` toggles) |
 | `repos.roots` | `[]` | folders whose repositories the `w` list offers beside the worktrees, for example `["~/GitHub"]`. `ctrl-s` does not write it |
 
-A command-line flag overrides its configuration key for the run that you pass it on.
+A command-line flag overrides its configuration key for that run only.
 
 You set keyboard shortcuts in the same way. The `keybindings` section maps action ids to key combos (`{ "toggle-sidebar": "ctrl+e" }`). The value `false` removes the binding of an action. The [keybindings reference](/docs/reference/keybindings#custom-keybindings) lists the ids, the combo grammar, and the keys that you cannot change.
-
-You do not have to edit the file by hand for these settings. Press `ctrl-s` in any view to save your current session settings to the configuration. The saved settings are the theme, icons, wrap, the sidebar, changes-only, and the search toggles. stet also saves any `--editor` or `--ide` flag that you passed for this run.
-
-stet writes only the keys that differ from the file. Each write is a small edit that keeps your comments, and the notice names what changed. stet never writes an editor that it found in `$EDITOR` or a similar environment variable. It writes only a literal flag. If no configuration file exists and at least one setting differs from its default, `ctrl-s` creates the file. If all settings match their defaults, `ctrl-s` writes no file.
-
-![The status bar confirming ctrl-s saved the changed settings to the configuration file](/screenshots/save-settings.png)
 
 ## Editor and IDE
 
@@ -163,9 +176,7 @@ stet loads the files in name order. If two themes have the same name, stet keeps
 
 If `NO_COLOR` has a non-empty value ([no-color.org](https://no-color.org)) and `FORCE_COLOR` is not set, stet ignores the `theme` key and starts on the monochrome pair. Change marks still work without color. For example, the change bar of the diff shows `+` and `-` under any all-grey theme. A theme that you pick in the theme switcher still applies.
 
-Press `t` in the app to open the theme switcher. You can try a theme there without editing the configuration. Type to filter by name. Move to a theme, or hover over it, to preview it on the whole UI. Press `enter` or click to apply it, or press `esc` to go back.
-
-The change lasts for the session. To keep it, press `ctrl-s`. stet writes the previewed theme and any other changed settings to the configuration. If the file holds a `{ "dark": ..., "light": ... }` pair, stet changes only the half for the current appearance. If you save `auto`, stet removes the `theme` key.
+To try themes without editing the file, use the [theme switcher](/docs/customize/themes). When you press `ctrl-s` and the file holds a `{ "dark": ..., "light": ... }` pair, stet changes only the half for the current appearance. If you save `auto`, stet removes the `theme` key.
 
 ## File support
 
@@ -219,7 +230,7 @@ Each association can set `syntax` and `icon`. Built-in and user associations sha
 
 If no association sets a syntax, stet uses its bundled file-name inference to find a language. A bare dotfile name does not count as an extension.
 
-If no association sets an icon, stet uses the `complete` icon set of Trees to match file names and extensions. It then maps the result to a Nerd Font glyph. stet's `icon-*` entries in the `files` registry, such as `icon-test` and `icon-storybook`, override Trees for some names, and an entry with the same name overrides or disables one. Where Trees has no icon, or reads a readme or license as a plain document, stet falls back to the rules in [Languages](/docs/reference/languages). Those have no name, so to change one, add a `files` entry that matches the file. Other unknown file types use `file`.
+If no association sets an icon, stet uses the `complete` icon set of Trees to match file names and extensions. It then maps the result to a Nerd Font glyph. The `icon-*` entries of stet in the `files` registry override Trees for some names. Examples are `icon-test` and `icon-storybook`. A user entry with the same name overrides or disables one. Where Trees has no icon, or reads a readme or license as a plain document, stet falls back to the rules in [Languages](/docs/reference/languages). Those have no name, so to change one, add a `files` entry that matches the file. Other unknown file types use `file`.
 
 <Callout>
   If an entry is not valid, stet reports it in a notice, and the rest of the

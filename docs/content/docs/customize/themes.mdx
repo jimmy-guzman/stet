@@ -1,0 +1,34 @@
+---
+title: Themes
+description: Preview and change themes live, then save one to your configuration.
+---
+
+## Switch themes
+
+Press `t` to open the theme switcher. Type to filter by name. When you move the highlight to a theme, or move the pointer over it, the whole window shows that theme. Press `enter` to keep the theme, or `esc` to go back to the theme that you had before.
+
+![The theme switcher listing themes with color swatches, previewing the highlighted one live](/screenshots/theme-switcher.png)
+
+A change in the switcher lasts until you quit. To keep the theme, press `ctrl-s`. stet writes the theme and your other changed settings to your configuration.
+
+## The available themes
+
+By default, stet uses `system`. stet makes this theme from the colors of your terminal, so it matches the terminal in light and dark mode. If your terminal does not report its colors, stet uses `stet-dark` or `stet-light` instead.
+
+The switcher also lists these themes:
+
+- `stet-dark` and `stet-light`, the themes of stet
+- The `opencode-*` and `cmux-*` pairs
+- The editor themes that come with highlights, such as Catppuccin, Dracula, GitHub, Gruvbox, Nord, and Tokyo Night
+- `mono-dark` and `mono-light`, all gray
+- Your own themes
+
+The first row, `auto`, sets the default again, so stet follows the terminal. If you save `auto`, stet removes the `theme` key from your configuration.
+
+stet starts on the `mono` pair when `NO_COLOR` has a non-empty value and `FORCE_COLOR` is not set. `FORCE_COLOR=0` or `FORCE_COLOR=false` also selects the `mono` pair.
+
+## Add your own theme
+
+A theme in stet is a palette: a background, a foreground, six terminal colors, and the colors for code. stet makes every color of the window from that palette.
+
+To add a theme, put a [Zed theme](https://zed.dev/docs/extensions/themes) file in `~/.config/stet/themes/`. If `$XDG_CONFIG_HOME` is set, use `$XDG_CONFIG_HOME/stet/themes/`. [Configuration](/docs/reference/configuration#themes) lists the fields that stet reads, with an example file.

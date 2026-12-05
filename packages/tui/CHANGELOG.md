@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.4](https://github.com/jimmy-guzman/stet/compare/stet-v0.13.3...stet-v0.13.4) (2026-12-05)
+
+
+### Features
+
+* **viewer:** ✨ draw images in the binary preview ([#420](https://github.com/jimmy-guzman/stet/issues/420)) ([7e7475c](https://github.com/jimmy-guzman/stet/commit/7e7475ccd00fc6501b689f0a1245749be5c2e0a0))
+
 ## [0.13.3](https://github.com/jimmy-guzman/stet/compare/stet-v0.13.2...stet-v0.13.3) (2026-12-04)
 
 

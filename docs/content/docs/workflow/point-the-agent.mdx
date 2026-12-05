@@ -1,67 +1,24 @@
 ---
 title: Point the agent at code
-description: Copy code and path-and-line references to paste into the agent conversation, and open a file in your editor.
+description: Copy code and path-and-line references to paste into the agent conversation.
 ---
 
-import { Callout } from "fumadocs-ui/components/callout";
+Copy from stet, then paste into the agent conversation.
 
-stet never talks to the agent. When you want the agent to look at some code, you copy it from stet and paste it into the agent conversation. This page shows each way to copy, and how to open a file in your editor.
+| Action | Copies |
+| --- | --- |
+| `y` | `path:line`, or `path:line-line` for a selection |
+| `Y` | the selected text, or the whole file |
+| drag | the text you drag across, on release |
+| double-click / triple-click | a word / a line |
+| `Shift+↑` / `Shift+↓` | selects lines from the caret |
 
-## Copy a reference
-
-A reference is the path of a file and, in the viewer, a line or a range of lines. An agent can find the code from a reference alone, so it is often all you need to paste.
-
-| Key | Without a selection                   | With a selection         |
-| --- | ------------------------------------- | ------------------------ |
-| `y` | copies `path:line` for the caret line | copies `path:line-line`  |
-| `Y` | copies the full content of the file   | copies the selected text |
-
-In the tree, `y` copies the path of the file. In the search results, `y` copies the `path:line` of the selected match.
-
-## Select text with the mouse
-
-Drag across text in the viewer to select it. When you release the button, stet copies the selected text.
-
-| Gesture                    | Copies                              |
-| -------------------------- | ----------------------------------- |
-| drag                       | the characters that you drag across |
-| double-click               | one word                            |
-| triple-click               | one line                            |
-| drag down the line numbers | whole lines                         |
-
-If you drag past the top or bottom of the viewer, the viewer scrolls and the selection continues. When long lines do not wrap, the left and right edges also scroll, except in a selection of whole lines. A click without a drag selects nothing, so a click only moves the caret.
-
-You can also drag across text in other parts of the window, for example the help overlay. stet copies that text when you release the button.
-
-## Select text with the keyboard
-
-Press `Shift+↑` or `Shift+↓` to select lines from the caret. With a selection, `Shift+↑` and `Shift+↓` move its end by one line. `Shift+←` and `Shift+→` move its end by one character, except in a selection of whole lines. Press `y` or `Y` to copy, or `esc` to clear the selection.
-
-## Use the context menu
-
-Right-click a tree row, a viewer line, a search result, or a binary file preview to open its context menu. `Shift+F10` opens the same menu from the keyboard.
+Right-click, or press `Shift+F10`, for the actions that apply where you are.
 
 ![The viewer's context menu listing its copy and open actions](/screenshots/context-menu.png)
 
-The menu holds only the actions that apply where you open it. For example, a folder in the tree offers only Copy path. While the menu is open, a click anywhere else closes it.
+## Open in your editor
 
-## Know where the text went
+Press `e` for your terminal editor, or `o` for your IDE. [Configuration](/docs/reference/configuration#editor-and-ide) sets which ones.
 
-After a copy, the status bar shows `copied` when the text is on the system clipboard. If stet can send the text only to your terminal, the status bar says `sent` instead. This occurs over SSH, for example. Your terminal must support OSC 52 to put that text on your clipboard. OSC 52 is the escape sequence that sets the clipboard through the terminal.
-
-<Callout type="warn">
-  On Linux, text that you copied can go away when you quit stet. It stays if you
-  have a clipboard manager, or if your terminal supports OSC 52.
-</Callout>
-
-## Open the file in your editor
-
-When you want to edit the code yourself, open it in your editor from stet.
-
-| Key | Action |
-| --- | --- |
-| `e` | open the file at the caret line in a terminal editor. stet pauses until the editor closes. |
-| `o` | open the file at the caret line in a GUI editor or IDE. stet keeps running. |
-| `O` | open the file in the default app of your system |
-
-If you set no editor or IDE, stet reads environment variables such as `$EDITOR` and `$VISUAL`. [Configuration](/docs/reference/configuration#editor-and-ide) shows how to set both keys and the order that stet reads them in.
+Over SSH, the status bar says `sent` instead of `copied`. Your terminal needs OSC 52 to put the text on your clipboard.

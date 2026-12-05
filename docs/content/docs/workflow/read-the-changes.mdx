@@ -1,77 +1,38 @@
 ---
 title: Read the changes
-description: Choose what the diff compares, read diffs and full files, fold code, and preview images and other binary files.
+description: Choose what the diff compares, read diffs, fold code, and preview images.
 ---
 
-import { Callout } from "fumadocs-ui/components/callout";
-
-stet opens each file read-only. A changed file opens as a diff, and an unchanged file opens as source with syntax highlighting for [each supported language](/docs/reference/languages). This page covers what the diff compares and how to read it.
+A changed file opens as a diff. Any other file opens as source. Changed words in a line have a stronger tint.
 
 ## Choose what the diff compares
 
-A scope is the pair of versions that the diff compares. The header shows the current scope. Press `s` to choose a scope, or click the scope in the header.
+Press `s` to pick a scope.
 
 ![The scope picker grouping the diff scopes under changes and history](/screenshots/scope-picker.png)
 
-| Scope | Compares |
+| Scope | Shows |
 | --- | --- |
-| uncommitted | the files on disk with `HEAD`, or with the ref that you passed |
-| staged | the staged files with `HEAD`, or with the ref that you passed |
-| unstaged | the files on disk with the staged files |
-| since session start | the files on disk with the commit `HEAD` was on when stet started |
-| last commit | the newest commit with its parent |
-
-The since-session-start scope keeps its starting point while the agent commits. It shows everything that changed since you started stet, committed or not. The last-commit scope follows each new commit.
-
-The last row of the picker, `commits →`, lists the recent commits. Pick one to see that commit as its own diff. The header then shows the subject of the commit.
-
-To start in a scope, pass a flag:
-
-```sh
-stet main        # uncommitted scope, compared with main
-stet --staged    # staged scope
-stet --unstaged  # unstaged scope
-```
+| uncommitted | all changes since the last commit, or since the ref you passed |
+| staged | staged changes |
+| unstaged | unstaged changes |
+| since session start | everything since you started stet, commits included |
+| last commit | the newest commit |
+| commits → | any recent commit |
 
 ## Read a diff
 
-In a modified line, the words that changed have a stronger tint. A one-word edit in a long line is easy to see. Lines that did not change are hidden in a gap row, `⋯ N unmodified lines`.
-
-| Key                 | Action                                    |
-| ------------------- | ----------------------------------------- |
-| `v`                 | switch between the diff and the full file |
-| `j` / `k`           | move the caret down or up a line          |
-| `ctrl-d` / `ctrl-u` | move the caret half a page                |
-| `g` / `G`           | go to the first or last line              |
-| `h` / `l`           | scroll long lines left or right           |
-| `x`                 | wrap long lines instead of scrolling them |
-| `f`                 | load the rest of a large file             |
-
-You can also click the line counts in the viewer title (`+12 -3`) to switch between the diff and the full file.
-
-stet shows only the first part of a very large file. A row at the bottom of the viewer names the number of hidden lines. Press `f`, or click the row, to load the rest.
-
-## Fold code
-
-Press `z` to fold the block at the caret. The block shows as a `▸ N lines folded` marker. Code folds by indentation, and Markdown folds by heading section.
+| Key | Action                                              |
+| --- | --------------------------------------------------- |
+| `v` | switch between the diff and the full file           |
+| `z` | fold the block at the caret, or expand hidden lines |
+| `x` | wrap long lines                                     |
+| `f` | load the rest of a large file                       |
 
 ![A diff with a function's body folded behind a "lines folded" marker, its signature still visible](/screenshots/folding.png)
 
-If the caret is not in a block that can fold, `z` expands the gap row nearest to the caret. The gap then shows its unchanged lines below a `hide` marker. Press `z` again to collapse it. You can also click any marker to toggle it.
+## Images
 
-Folds reset when you open a different file or choose a different scope.
-
-<Callout>
-  For some files, stet uses the diff from Git, for example a file with CRLF line
-  endings on only one side. In that diff, a gap row cannot expand.
-</Callout>
-
-## Preview images and binary files
-
-stet draws PNG, JPEG, WebP, and GIF images in the viewer. The file type, the dimensions, and the size show below the image. A changed image shows the old version on the left and the new version on the right.
+stet draws PNG, JPEG, WebP, and GIF images. A changed image shows old and new side by side. Press `O` to open any file in its default app.
 
 ![stet drawing an image above its type, dimensions, and size](/screenshots/binary-preview.png)
-
-When the terminal reports its pixel size, an image is never drawn larger than its own size. A small icon then stays small. Terminals that support the Kitty graphics protocol or Sixel show the real pixels. Other terminals show an approximation made of block characters.
-
-Other binary files show their type and size without a picture. If stet cannot draw both versions of a changed image, it draws neither. Press `O` to open the file in the default app of your system, for example an image viewer or a PDF reader.

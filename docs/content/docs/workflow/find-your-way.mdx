@@ -1,75 +1,29 @@
 ---
 title: Find your way
-description: Move through the tree, open any file by name, find text in a file, search the whole repository, and go back to earlier locations.
+description: Open any file, find text in it, search the repository, and go back.
 ---
 
-You can read any file in the repository, not only the changed files. This page shows how to get to a file and to a line in it.
-
-## Move through the tree
-
-The tree lists folders before files. Names use natural order that ignores case, so `file2` comes before `file10`. A chain of folders that each hold one folder shows on one row.
-
-When the cursor row moves onto a file, the viewer opens that file. When you expand or collapse a folder, the open file stays in the viewer.
-
-| Key            | Action                                      |
-| -------------- | ------------------------------------------- |
-| `j` / `k`      | move down or up                             |
-| `l`            | expand a folder, or move to the next item   |
-| `h`            | collapse a folder, or move to its parent    |
-| `enter`        | open a file, or expand or collapse a folder |
-| `home` / `end` | go to the first or last visible item        |
-| `tab`          | move focus between the tree and the viewer  |
-
-You can also click a file to open it, or click a folder to expand or collapse it.
-
-## Open a file by name
-
-Press `ctrl-p` to open any file without the tree. Type part of a path to filter the list. The letters that you type must be in order, but they do not have to be next to each other.
+| Key       | Action                                                  |
+| --------- | ------------------------------------------------------- |
+| `ctrl-p`  | open a file by name                                     |
+| `/`       | find in the open file. `n` and `N` move between matches |
+| `ctrl-f`  | search the repository                                   |
+| `<` / `>` | go back or forward                                      |
+| `tab`     | switch between the tree and the viewer                  |
 
 ![The go-to-file overlay fuzzy-matching paths across the repo](/screenshots/go-to-file.png)
 
-The list holds the same files as the tree, tracked and untracked. Press `enter` to open the highlighted file.
-
-## Find text in the open file
-
-Press `/` and type to find text in the open file. If the text has no capital letter, the find ignores case. A counter shows the current match and the number of matches.
-
-![Find-in-viewer highlighting matches in the open file with a match counter](/screenshots/find.png)
-
-Press `enter` to keep the find. Then `n` goes to the next match and `N` goes to the previous match. Press `esc` to clear the find.
-
 ## Search the repository
 
-Press `ctrl-f` to search the content of files. The search view replaces the viewer. Results are grouped by file, with two lines of highlighted code around each match.
+`ctrl-f` searches the changed files. Press `ctrl-g` to search every file. The filter field takes path patterns, such as `src/ !*.test.ts`.
 
 ![Project content search listing matches for a term across several files](/screenshots/search.png)
 
-The search matches literal text by default. If the query has no capital letter, it ignores case.
+| Key      | Action                   |
+| -------- | ------------------------ |
+| `ctrl-x` | match case               |
+| `ctrl-r` | use a regular expression |
+| `enter`  | open the match           |
+| `esc`    | close the search         |
 
-| Control  | Action                                                         |
-| -------- | -------------------------------------------------------------- |
-| `tab`    | move between the query, the filter (Git only), and the results |
-| `ctrl-x` | match case exactly                                             |
-| `ctrl-r` | match a regular expression (Git only)                          |
-| `ctrl-g` | search the changed files or the whole repository (Git only)    |
-| `ctrl-o` | choose a different scope (Git only)                            |
-| `enter`  | open the selected match, or collapse its file group            |
-| `esc`    | close the search view                                          |
-
-By default, the search looks only in the changed files of the current scope. Press `ctrl-g` to search the whole repository.
-
-The filter field limits the search to some paths. Type one or more path patterns, separated by spaces. A pattern can use wildcards, such as `*.ts`. A pattern that starts with `!` excludes its paths. For example, `src/ !*.test.ts` searches the `src` folder but not the test files.
-
-When you open a match, stet keeps the query and the results. Press `ctrl-f` again to go back to them.
-
-## Go back
-
-Press `<` to go back to the previous location, and `>` to go forward again. Each location keeps its caret and its scroll position. The side buttons of a mouse also go back and forward.
-
-When you open a file again from the tree or from `ctrl-p`, the viewer goes back to the line where you left it. A diff opens at its first change when your last visit was to the full file.
-
-## Browse a folder without Git
-
-Outside a Git repository, stet opens the folder for browsing. The tree, `ctrl-p`, `/`, and `ctrl-f` work as usual. There are no diffs, scopes, or change marks.
-
-In a folder, search matches literal text in files up to 1 MB. It skips binary files and symbolic links. Keys that need Git show a message that says so.
+stet keeps your search. Press `ctrl-f` to return to it.

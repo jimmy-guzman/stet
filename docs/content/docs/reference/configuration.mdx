@@ -1,150 +1,61 @@
 ---
 title: Configuration
-description: Set features, themes, editors, file associations, and icons.
+description: Every key in the stet configuration file.
 ---
 
-import { Callout } from "fumadocs-ui/components/callout";
-
-A configuration file is optional. Without one, stet uses the `system` theme, which it builds from the colors of your terminal. If the terminal does not report its colors, stet uses `stet-dark` or `stet-light` to match its appearance. If no terminal editor is set, stet reads the editor from environment variables, then uses `vim`.
-
-## Location
-
-stet reads its configuration once, at startup, from this file:
-
-```
-~/.config/stet/config.jsonc
-```
-
-If `$XDG_CONFIG_HOME` is set, stet uses it in place of `~/.config`. If `config.jsonc` does not exist, stet reads `config.json` in the same folder. It reads either file as JSONC, which is JSON with comments and trailing commas.
-
-<Callout>
-  A problem in the configuration never stops stet from starting. An invalid
-  value affects only its own section, which falls back to its defaults. The rest
-  of the configuration still applies. stet shows the problem in a notice. It
-  also reports unknown keys, so a misspelled key does not fail silently. If the
-  file is not valid JSONC, stet cannot read any of it. In that case, stet uses
-  its built-in defaults and reports the parse error in the same way.
-</Callout>
+stet reads `~/.config/stet/config.jsonc` (or `config.json`) at startup. `$XDG_CONFIG_HOME` replaces `~/.config` when set. The file is optional, and comments are allowed. A bad value only resets its own section, and stet tells you which.
 
 ## Save from the app
 
-You do not have to write the configuration by hand. Set up stet the way that you like it, then press `ctrl-s` in any view. stet writes your current settings to the configuration.
+Press `ctrl-s` to write your current settings to the file. stet changes only what differs, and keeps your comments.
 
 ![The status bar confirming ctrl-s saved the changed settings to the configuration file](/screenshots/save-settings.png)
 
-`ctrl-s` saves these settings:
-
-- The theme
-- Icons on or off
-- Line wrap
-- The tree: open or closed, its edge, its sizes, and the changes-only filter
-- The search toggles
-- An `--editor` or `--ide` flag that you passed for this run
-
-stet writes only the keys that differ from the file. Each write is a small edit that keeps your comments, and the status bar names what changed. stet never writes an editor that it found in `$EDITOR` or a similar environment variable. It writes only a flag that you passed.
-
-If no configuration file exists and a setting differs from its default, `ctrl-s` creates the file. If all settings match their defaults, `ctrl-s` writes no file. If the file is not valid JSONC, stet does not change it.
+`ctrl-s` saves the theme, icons, wrap, the tree, the search toggles, and any `--editor` or `--ide` flag.
 
 ## Features
 
-Each section of the configuration controls one feature, including the switch that turns it off. All settings are optional. This example shows each one with its default value:
-
-```jsonc title="~/.config/stet/config.jsonc"
-{
-  "icons": { "enabled": true }, // Nerd Font file-type icons
-  "viewer": { "wrap": false }, // wrap long lines instead of scrolling
-  "sidebar": { "open": true, "changesOnly": false, "position": "left" }, // sizes default to the layout
-  "update": { "check": true }, // background release check at launch
-  "search": { "regex": false, "caseSensitive": false, "scope": "changed" },
-  "repos": { "roots": [] }, // folders of repositories for the `w` list
-}
-```
-
 | Key | Default | Effect |
 | --- | --- | --- |
-| `icons.enabled` | `true` | Nerd Font icons in the tree, pickers, and header (`--no-icons` forces off for a run) |
-| `viewer.wrap` | `false` | wrap long lines in the viewer (`--wrap` starts a run wrapped, and `x` toggles from there) |
-| `sidebar.open` | `true` | show the file tree at startup (`ctrl-b` toggles) |
-| `sidebar.position` | `"left"` | the edge that the file tree docks to: `left`, `top`, `right`, or `bottom` (`d` cycles clockwise) |
-| `sidebar.width` | responsive | tree width in cells while docked left or right, clamped to the terminal (`[` / `]` adjust, `\` resets) |
-| `sidebar.height` | `10` | tree height in rows while docked top or bottom. Each axis keeps its own size |
-| `sidebar.changesOnly` | `false` | the tree lists only changed files, or every file while nothing has changed (`c` toggles) |
-| `update.check` | `true` | look for a newer release on GitHub in the background at launch |
-| `search.regex` | `false` | project search starts in regex mode (`ctrl-r` toggles) |
-| `search.caseSensitive` | `false` | project search starts case-sensitive (`ctrl-x` toggles) |
-| `search.scope` | `"changed"` | project search starts over changed files or the whole `"repo"` (`ctrl-g` toggles) |
-| `repos.roots` | `[]` | folders whose repositories the `w` list offers beside the worktrees, for example `["~/GitHub"]`. `ctrl-s` does not write it |
+| `icons.enabled` | `true` | Nerd Font icons |
+| `viewer.wrap` | `false` | wrap long lines |
+| `sidebar.open` | `true` | show the tree |
+| `sidebar.position` | `"left"` | `left`, `top`, `right`, or `bottom` |
+| `sidebar.width` | responsive | tree width when docked left or right |
+| `sidebar.height` | `10` | tree height when docked top or bottom |
+| `sidebar.changesOnly` | `false` | list only changed files |
+| `update.check` | `true` | look for a new release at launch |
+| `search.regex` | `false` | start search in regex mode |
+| `search.caseSensitive` | `false` | start search case-sensitive |
+| `search.scope` | `"changed"` | `"changed"` or `"repo"` |
+| `repos.roots` | `[]` | folders of repositories for the `w` list, such as `["~/GitHub"]` |
 
-A command-line flag overrides its configuration key for that run only.
-
-You set keyboard shortcuts in the same way. The `keybindings` section maps action ids to key combos (`{ "toggle-sidebar": "ctrl+e" }`). The value `false` removes the binding of an action. The [keybindings reference](/docs/reference/keybindings#custom-keybindings) lists the ids, the combo grammar, and the keys that you cannot change.
+A command-line flag wins over its key for that run. To rebind keys, see [Keybindings](/docs/reference/keybindings#rebind-keys).
 
 ## Editor and IDE
 
-Set `editor` and `ide` to store command templates for two keys. The `e` key opens the terminal editor, and the `o` key opens a GUI editor or IDE. Both templates accept these placeholders:
-
-- `{file}`, the file path
-- `{line}`, the caret line. stet omits it when there is no caret line.
-- `{repo}`, the repository root
-
-`{repo}` is most useful in an `ide` template. When you pass the folder, the IDE opens the file in a workspace instead of a single-file window.
-
 ```jsonc title="~/.config/stet/config.jsonc"
 {
-  "editor": "nvim +{line} {file}",
-  "ide": "code {repo} --goto {file}:{line}",
+  "editor": "nvim +{line} {file}", // the e key
+  "ide": "code {repo} --goto {file}:{line}", // the o key
 }
 ```
 
-If the configuration has no value, each key uses a different fallback. The `editor` setting falls back to `STET_EDITOR`, then `$EDITOR` or `$VISUAL`, then `vim`. The `ide` setting falls back to `STET_IDE`, then to `$VISUAL` if it differs from `$EDITOR`. This follows the convention that `$VISUAL` names a GUI editor and `$EDITOR` names a terminal editor. If no IDE is set, `o` does nothing.
+`{file}` is the path, `{line}` the caret line, and `{repo}` the repository root. A bare name such as `nvim`, `hx`, `code`, `cursor`, or `zed` works too.
 
-If a value is a bare editor name with no `{file}`, stet expands it to a known template. For example, `nvim` becomes `nvim +{line} {file}`, and `code` becomes `code {repo} --goto {file}:{line}`. stet knows these names: `code`, `cursor`, `emacs`, `helix`, `hx`, `idea`, `kak`, `micro`, `nano`, `nvim`, `subl`, `vi`, `vim`, and `zed`. The GUI editors in that list (`code`, `cursor`, `idea`, `zed`) get `{repo}` and open a workspace. The others get a terminal template with `{line}` and `{file}`.
-
-stet adds `+{line} {file}` to a bare name that it does not know. It uses a value that contains `{file}` as a full template, without change. stet splits templates on whitespace, so it cannot run an editor from a path that contains spaces.
-
-The `O` key opens the current file in the default app of your operating system. stet uses `open` on macOS and `xdg-open` on Linux. These commands use the system handler, so `O` needs no template or configuration.
+Without a value, `editor` uses `STET_EDITOR`, `$EDITOR`, `$VISUAL`, then `vim`. `ide` uses `STET_IDE`, then `$VISUAL` when it differs from `$EDITOR`.
 
 ## Themes
 
-Set the `theme` key to a single theme name, or to a `{ "dark": ..., "light": ... }` pair. A pair follows the appearance of the terminal live. When you change the terminal between dark and light, stet changes its theme too.
-
-Without `theme`, stet uses `system`. stet builds this theme from the background, the foreground, and the 16 colors of your terminal, so it matches the terminal. If the terminal does not report its palette, stet uses `stet-dark` or `stet-light` to match its appearance.
-
 ```jsonc title="~/.config/stet/config.jsonc"
 {
-  // follow the terminal, with a different theme on each side
   "theme": { "dark": "catppuccin-mocha", "light": "catppuccin-latte" },
 }
 ```
 
-The built-in themes are:
+Use one name, or a `dark` and `light` pair that follows your terminal. The default is `system`, made from your terminal's colors.
 
-- `system`, from the palette of the terminal. stet lists it when the terminal reports a palette.
-- `stet-dark` and `stet-light`, the themes of stet
-- `opencode-dark` and `opencode-light`, based on the default theme of opencode
-- `cmux-dark` and `cmux-light`, based on the default theme of cmux
-- `mono-dark` and `mono-light`, where each color is a pure grey
-- Each theme bundled with [highlights](https://diffs.com/highlights): editor themes such as `catppuccin-mocha`, `dracula`, `github-dark`, `gruvbox-dark-medium`, `nord`, `rose-pine`, and `tokyo-night`, and the `pierre-*` themes
-
-A theme supplies only a palette. stet makes each UI color from that palette, as cmux does:
-
-- Borders, text levels, and the cursor row are blends of the foreground into the background.
-- The panel is the background, darkened toward black.
-- Change kinds, stage colors, and severities use the terminal red, green, and yellow. Renames use magenta, and the untracked mark uses muted text.
-- File icons use the terminal hue that suits each file type.
-- The accent is the `text.accent` of the theme, or its magenta if it has no accent.
-
-Code colors come from the `syntax` of the theme, so code and the UI always agree.
-
-To add your own theme, put a [Zed theme](https://zed.dev/docs/extensions/themes) file in `~/.config/stet/themes/`. If `$XDG_CONFIG_HOME` is set, the folder is under it. stet lists each theme in the file by its name, in lowercase with dashes. For example, `My Ocean` becomes `my-ocean`. A theme with the name of a built-in theme replaces it.
-
-stet reads these fields: `editor.background`, `editor.foreground`, `text.accent`, the six `terminal.ansi` hues (`red`, `green`, `yellow`, `blue`, `magenta`, `cyan`), and `syntax`. If a file is not a Zed theme, stet reports it in the status bar.
-
-stet loads the files in name order. If two themes have the same name, stet keeps the first and reports the other in the status bar. stet also reports a theme whose name has no letters or digits, or a name that stet reserves:
-
-- `system`, the palette of the terminal
-- `auto`, the row in the switcher that follows the terminal
-- `dark` and `light`, the old names of `stet-dark` and `stet-light`
+To add a theme, put a [Zed theme](https://zed.dev/docs/extensions/themes) file in `~/.config/stet/themes/`. stet reads its background, foreground, `text.accent`, six `terminal.ansi` colors, and `syntax`, and makes the rest. A theme named `My Ocean` is listed as `my-ocean`.
 
 ```json title="~/.config/stet/themes/ocean.json"
 {
@@ -174,78 +85,29 @@ stet loads the files in name order. If two themes have the same name, stet keeps
 }
 ```
 
-If `NO_COLOR` has a non-empty value ([no-color.org](https://no-color.org)) and `FORCE_COLOR` is not set, stet ignores the `theme` key and starts on the monochrome pair. Change marks still work without color. For example, the change bar of the diff shows `+` and `-` under any all-grey theme. A theme that you pick in the theme switcher still applies.
-
-To try themes without editing the file, use the [theme switcher](/docs/customize/themes). When you press `ctrl-s` and the file holds a `{ "dark": ..., "light": ... }` pair, stet changes only the half for the current appearance. If you save `auto`, stet removes the `theme` key.
-
 ## File support
 
-A registry is a named list of entries. File support uses two registries on top of the built-in entries of stet. The `files` registry matches paths and selects a syntax and an icon for them. The `icons.glyphs` registry maps icon names to Nerd Font glyphs.
-
-Each registry has its own entry shape, but both merge with the built-in entries in the same way:
-
-- An object with an existing name keeps the fields that it does not set.
-- An entry with a new name adds an entry.
-- The value `false` removes an entry.
-- An array replaces the array that it overrides.
-- Icon entries are glyph strings, not objects.
-
-A facet is one setting of a file association: its syntax or its icon. If an entry is invalid, stet shows a notice and keeps the built-in entry. If a file association names an unknown icon or syntax, stet drops only that facet.
-
-This example highlights `.lua` files as Lua and gives them their own icon:
+`files` maps paths to a syntax and an icon. `icons.glyphs` maps icon names to Nerd Font glyphs.
 
 ```jsonc title="~/.config/stet/config.jsonc"
 {
-  "icons": {
-    "glyphs": { "lua": "\ue620" },
-  },
+  "icons": { "glyphs": { "lua": "" } },
   "files": {
     "lua": { "extensions": ["lua"], "syntax": "lua", "icon": "lua" },
+    "generated": { "globs": ["generated/**/*.ts"], "icon": false },
   },
 }
 ```
 
-### Match files
+A file entry matches by `filenames`, `globs`, `extensions` (no dot), or `dotfiles`. The most specific match wins: filename, then glob, then extension, then dotfile. A glob with `/` matches the path from the repository root. Matching ignores case unless `caseSensitive` is `true`.
 
-A file association accepts `filenames`, `globs`, `extensions`, and `dotfiles`. Write extensions without a leading dot. A glob is a path pattern with wildcards. A glob that contains `/` matches the full POSIX path relative to the repository. Any other glob matches only the file name. Matching ignores case, unless `caseSensitive` is `true`.
-
-Each association can set `syntax` and `icon`. Built-in and user associations share one order of precedence. stet resolves each facet on its own, from the most specific match to the least: exact filename, glob, extension, then dotfile. At the same level, the later association wins. stet registers user entries after built-in entries. If you set a facet to `false`, less specific matches for that facet stop. The syntax becomes plain text, or the icon becomes the generic file glyph.
-
-```jsonc title="~/.config/stet/config.jsonc"
-{
-  "files": {
-    "generated": {
-      "globs": ["generated/**/*.ts"],
-      "syntax": "typescript",
-      "icon": false,
-    },
-    "docker-compose": {
-      "filenames": ["compose.yaml", "compose.yml"],
-      "syntax": "yaml",
-      "icon": "docker",
-    },
-  },
-}
-```
-
-If no association sets a syntax, stet uses its bundled file-name inference to find a language. A bare dotfile name does not count as an extension.
-
-If no association sets an icon, stet uses the `complete` icon set of Trees to match file names and extensions. It then maps the result to a Nerd Font glyph. The `icon-*` entries of stet in the `files` registry override Trees for some names. Examples are `icon-test` and `icon-storybook`. A user entry with the same name overrides or disables one. Where Trees has no icon, or reads a readme or license as a plain document, stet falls back to the rules in [Languages](/docs/reference/languages). Those have no name, so to change one, add a `files` entry that matches the file. Other unknown file types use `file`.
-
-<Callout>
-  If an entry is not valid, stet reports it in a notice, and the rest of the
-  configuration still applies. An invalid override of a whole entry keeps its
-  built-in entry. An invalid reference in a file association drops only the
-  facet that it affects.
-</Callout>
+Use a built-in name to change that entry, and `false` to remove it or a facet. See [Languages](/docs/reference/languages) for the built-ins.
 
 ## Environment variables
 
-| Variable | Effect |
-| --- | --- |
-| `STET_EDITOR` | fallback command template for the `e` key |
-| `STET_IDE` | fallback command template for the `o` key |
-| `EDITOR` / `VISUAL` | read after the `STET_*` variables. The two keys read them differently. See [Editor and IDE](#editor-and-ide) |
-| `NO_COLOR` | any non-empty value starts stet on the monochrome `mono-dark` / `mono-light` themes instead of the configured one |
-| `FORCE_COLOR` | overrides `NO_COLOR`. `0` or `false` forces monochrome, and any other value keeps the configured theme |
-| `XDG_CONFIG_HOME` | base folder for the configuration file |
+| Variable                  | Effect                                           |
+| ------------------------- | ------------------------------------------------ |
+| `STET_EDITOR`, `STET_IDE` | editor and IDE when the configuration has none   |
+| `NO_COLOR`                | start on the gray `mono` themes                  |
+| `FORCE_COLOR`             | overrides `NO_COLOR`. `0` or `false` forces gray |
+| `XDG_CONFIG_HOME`         | base folder for the configuration                |

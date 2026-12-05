@@ -1,58 +1,18 @@
 ---
 title: Layout
-description: Move focus between the tree and the viewer, resize the tree, dock it to any edge, and zoom one pane to fill the window.
+description: Resize the tree, dock it to any edge, and zoom one pane.
 ---
 
-import { Callout } from "fumadocs-ui/components/callout";
+| Key       | Action                          |
+| --------- | ------------------------------- |
+| `ctrl-b`  | show or hide the tree           |
+| `[` / `]` | make the tree smaller or larger |
+| `\`       | reset the tree size             |
+| `d`       | move the tree to the next edge  |
+| `m`       | zoom the focused pane           |
 
-The stet window has two panes, the tree and the viewer. The viewer is always open. You can resize the tree, move it to a different edge, and close it.
-
-## Move focus
-
-The focused pane receives your keys. The tree shows its cursor row and the viewer shows its caret line only while it has focus.
-
-| Control  | Action                                     |
-| -------- | ------------------------------------------ |
-| `tab`    | move focus between the tree and the viewer |
-| click    | focus the pane under the pointer           |
-| `ctrl-b` | show or hide the tree                      |
-
-If you hide the tree while it has focus, focus moves to the viewer. The search view (`ctrl-f`) is not a third pane. It shows inside the viewer.
-
-## Resize the tree
-
-The tree is the only pane with its own size. The viewer takes the space that the tree leaves. The resize keys work from either pane.
-
-| Control                  | Action                                |
-| ------------------------ | ------------------------------------- |
-| `[`                      | make the tree smaller                 |
-| `]`                      | make the tree larger                  |
-| `\`                      | set the tree back to its default size |
-| drag the divider         | resize the tree to the pointer        |
-| double-click the divider | set the tree back to its default size |
-
-On the left or right edge, each step is two columns. On the top or bottom edge, each step is one row.
-
-<Callout>
-  If you press `[` past the minimum size (24 columns, or 5 rows), the tree
-  closes. Press `]` to open it again at its last size. A drag stops at the
-  minimum and does not close the tree.
-</Callout>
-
-## Dock the tree to an edge
-
-Press `d` to move the tree to the next edge. The order is clockwise: left, top, right, and bottom. Four presses bring the tree back to the left.
+You can also drag the divider. Shrink the tree past 24 columns, or 5 rows, and it closes. Press `]` to bring it back.
 
 ![The repository tree docked to the right of the viewer](/screenshots/pane-docking.png)
 
-The tree keeps one size for the side edges and one for the top and bottom edges. When you move it from the left to the top, its width does not become its height. When you move it back, it has the width that you set.
-
-## Zoom one pane
-
-Press `m` to make the focused pane fill the window. Press `m` again to show both panes. If you press `tab` while zoomed, the other pane fills the window.
-
-While zoomed, `[`, `]`, `\`, and `d` do nothing, because the zoomed pane hides the layout that they change. If you press `ctrl-b` while zoomed, the zoom stops.
-
-## Keep a layout
-
-Press `ctrl-s` to save the layout and your other settings to your configuration. You can also set the layout in the `sidebar` section of the configuration. [Configuration](/docs/reference/configuration#features) lists each key and its default.
+Press `ctrl-s` to keep the layout.

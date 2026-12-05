@@ -1,74 +1,26 @@
 ---
 title: Watch an agent work
-description: See the files that an agent changes as it works, follow the newest change, and find the worktree or repository that it works in.
+description: See changes as they land, follow the newest change, and find the worktree or repository that an agent works in.
 ---
 
-stet updates while the agent works. You do not refresh it, and you do not tell the agent about it. This page shows how to follow the work from the tree, the header, and the status bar. To choose what the diff compares, see [Read the changes](/docs/workflow/read-the-changes#choose-what-the-diff-compares).
-
-## See changes as they land
-
-stet watches the files of the repository and its Git folder. When the agent writes a file, stages it, or commits, the tree, the diff, and the header update. A slow poll also runs in the background, and catches any change that the watcher misses.
-
-An update does not move you. The open file, the caret (the current line in the viewer), and the tree's cursor row stay where they are. The open diff changes under the caret to show the new text.
-
-stet reads Git without writing to it. It never takes `.git/index.lock`, so it cannot block a `git commit` from the agent.
-
-## Read the tree marks
-
-The tree lists every file in the repository, tracked and untracked. Files that Git ignores are not listed. Each changed file has a letter for its kind of change, such as `M` for modified or `A` for added. Its color shows whether the change is staged, unstaged, or both. Press `?`, then `tab`, to see the marks legend.
-
-The header names the repository and the branch. In a linked worktree, it names the worktree folder instead of the repository. It also shows the scope (what the diff compares) and the number of changed files.
-
-To list only the changed files, press `c`, or click the changed count in the header. Press `c` again to list every file. While nothing has changed, the tree lists every file, and the header count shows why.
+stet updates by itself as the agent edits, stages, and commits. Your open file and your position stay where they are.
 
 ## Follow the newest change
 
-A dot marks each file that changed in the last 30 seconds. The dot fades as the change ages, so the brightest dot is the newest change.
+A dot marks each file that changed in the last 30 seconds. It fades as the change ages. Press `.` to open the newest change.
 
 ![The repository tree marking three just-changed files, each dot dimmer as its change ages](/screenshots/recent-activity.png)
 
-The status bar also names the most recently changed file, in the same fading color. Click the file name to open it, or press `.` to go to the newest change from anywhere.
+Press `c` to list only changed files. Press `?`, then `tab`, to see what the tree marks mean.
 
-The status bar shows one item at a time. A warning, an error, or a short notice such as `copied` takes the row first. When nothing else needs the row, it shows `? help ─ q quit`.
+## Find the busiest worktree
 
-## Find the worktree an agent works in
-
-A Git worktree is an extra checkout of the same repository, in its own folder. Agents often work in their own worktree. Press `w` to see all the worktrees of the repository, or click the repository name in the header.
+Press `w` to list the worktrees of the repository. The most recently touched worktree is first, so the one an agent works in is at the top. An edit, a commit, or a checkout counts as a touch.
 
 ![The worktree picker, worktrees ranked by how recently each was touched, each with its age, and the highlighted one's full path below the list](/screenshots/worktree-picker.png)
 
-The list puts the most recently touched worktree first, so the worktree that an agent works in is at the top. Each row shows the branch and an age, such as `now`, `5m`, or `3h`. Below the list, stet shows the full path of the highlighted worktree.
-
-| Control   | Action                                      |
-| --------- | ------------------------------------------- |
-| type      | filter by branch or by worktree folder name |
-| `↑` / `↓` | move the highlight                          |
-| `enter`   | switch to the highlighted worktree          |
-| `tab`     | show the `repos` tab                        |
-| `esc`     | close the list                              |
-
-After a switch, the tree, the diffs, and the live updates use the new worktree. stet finds a new worktree while it runs, so a worktree that the agent creates shows up in the list.
-
-### How stet measures activity
-
-A worktree is touched when one of these times changes. stet uses the newest of the three:
-
-- The last edit to a file that Git still reports as changed
-- The last update of the `HEAD` reflog, the log of where `HEAD` pointed
-- The time of the `HEAD` commit
-
-So an edit, a commit, a checkout, a rebase, and the creation of the worktree all count. A commit counts, so a worktree does not drop down the list when the agent commits its work. A read-only command such as `git status` does not count.
-
-The color of the age fades toward the background over five minutes. A file dot fades over 30 seconds, but an agent can pause for minutes and still be at work. A bright age means that work landed there recently. It does not mean that a process runs there now.
+Type to filter, and press `enter` to switch.
 
 ## Switch repositories
 
-stet can also move between repositories that are side by side in one folder, such as `~/GitHub`. Run stet in that folder, and it opens the repository whose `HEAD` changed most recently.
-
-The `repos` tab of the `w` list shows the other repositories, each with its age. Type to filter by folder name, and press `enter` to switch. After the switch, the header, the tree, and the diffs use that repository.
-
-stet finds repositories only in the folders directly inside the folder. It skips hidden folders, and it follows symbolic links to folders. A link shows the name of the folder that it points to.
-
-To list repositories when you start stet inside a repository, add their parent folders to [`repos.roots`](/docs/reference/configuration#features). A ref that you give on the command line applies only to the first repository. Other repositories compare against their own `HEAD`.
-
-If the agent deletes the worktree or the repository that you look at, stet moves to a different one. It tries the main worktree first. Then it tries the most active worktree that remains, then the most active repository in the `repos` tab.
+Run stet in a folder of repositories, such as `~/GitHub`, and it opens the one that changed most recently. Press `w`, then `tab`, to switch to another. To list repositories from inside a repository, set [`repos.roots`](/docs/reference/configuration#features).

@@ -37,6 +37,7 @@ The mechanics:
 
 ### Editorial standards
 
+- **Less is more.** A page says what to press and what happens, mostly in a key table. Cut how-it-works detail, rationale, edge cases the UI already explains, and any sentence that repeats another page. When in doubt, delete. The 2026-12 redo cut the docs from about 10,000 words to 3,000 on this rule.
 - Treat the repo-root `README.md` as stet's user-facing contract, `packages/tui/SPEC.md` and `packages/tui/AGENTS.md` as its invariants, and the implementation or observed CLI output as the source for exact details. Do not treat existing docs copy as proof that a behavioral claim is current.
 - Use `TUI` without expanding it. The docs are for readers who already know the acronym.
 - Begin a getting-started flow with a concise introduction that defines the product and maps its main capabilities. Follow it with installation, a verification step, and the first run. Keep reference pages organized around lookup rather than forcing this order everywhere.
@@ -78,8 +79,7 @@ The pages follow the loop a reader runs, not the feature list: Getting started, 
 - [x] Reference: keybindings, configuration, languages, troubleshooting
 - [x] The tree marks (change kinds `M`/`A`/`D`/`R`/`U`, stage colors, recency): explained in-app by the `?` legend, not a page (#331)
 - [x] Working alongside an agent (live refresh, recency, worktree activity): `workflow/watch-an-agent.mdx`
-- [x] The header and status bar: covered where each is used in `workflow/watch-an-agent.mdx`
-- [x] `session` scope's fixed base, the search filter grammar, large-file truncation, the changes-only filter
+- [x] `since session start` scope, the search filter, large-file loading (`f`), the changes-only filter (`c`)
 
 ## Markdown for agents
 

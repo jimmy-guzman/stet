@@ -109,6 +109,8 @@ describe("classifyFileBytes", () => {
 
     expect(classifyFileBytes(png, { full: false })).toEqual({
       bytes: 24,
+      // The bytes ride along so the viewer can draw the image.
+      data: png,
       image: { format: "PNG", height: 8, width: 16 },
       kind: "binary",
     });

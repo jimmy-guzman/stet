@@ -437,6 +437,48 @@ describe("in-process fileDiff matches git", () => {
 });
 
 describe("binaryMeta reads both sides' size and dimensions", () => {
+  test("a text file replaced by an image still reports its text side", async () => {
+    const repoRoot = createFixtureRepo("stet-bm-retype-", {
+      "keep.ts": "keep\n",
+      // Six characters, seven bytes: the size is counted in bytes, not characters.
+      "logo.png": "héllo\n",
+    });
+
+    writeFileSync(path.join(repoRoot, "logo.png"), png(16, 8));
+
+    const scope: DiffScope = { kind: "all", ref: "HEAD" };
+    const file = await changedFile(repoRoot, scope, "logo.png");
+    expect(file.binary).toBe(true);
+    expect(await loadBinaryMeta(repoRoot, scope, file)).toEqual({
+      newSide: {
+        bytes: 24,
+        data: png(16, 8),
+        image: { format: "PNG", height: 8, width: 16 },
+      },
+      oldSide: { bytes: 7 },
+    });
+  });
+
+  test("an empty text file replaced by an image still reports its text side", async () => {
+    const repoRoot = createFixtureRepo("stet-bm-retype-empty-", {
+      "keep.ts": "keep\n",
+      "logo.png": "",
+    });
+
+    writeFileSync(path.join(repoRoot, "logo.png"), png(16, 8));
+
+    const scope: DiffScope = { kind: "all", ref: "HEAD" };
+    const file = await changedFile(repoRoot, scope, "logo.png");
+    expect(await loadBinaryMeta(repoRoot, scope, file)).toEqual({
+      newSide: {
+        bytes: 24,
+        data: png(16, 8),
+        image: { format: "PNG", height: 8, width: 16 },
+      },
+      oldSide: { bytes: 0 },
+    });
+  });
+
   test("an added binary reports only the new side", async () => {
     const repoRoot = createFixtureRepo("stet-bm-add-", { "keep.ts": "keep\n" });
     writeFileSync(path.join(repoRoot, "logo.png"), png(16, 8));
@@ -446,7 +488,11 @@ describe("binaryMeta reads both sides' size and dimensions", () => {
     const file = await changedFile(repoRoot, scope, "logo.png");
     expect(file.binary).toBe(true);
     expect(await loadBinaryMeta(repoRoot, scope, file)).toEqual({
-      newSide: { bytes: 24, image: { format: "PNG", height: 8, width: 16 } },
+      newSide: {
+        bytes: 24,
+        data: png(16, 8),
+        image: { format: "PNG", height: 8, width: 16 },
+      },
       oldSide: undefined,
     });
   });
@@ -462,7 +508,11 @@ describe("binaryMeta reads both sides' size and dimensions", () => {
     const file = await changedFile(repoRoot, scope, "logo.png");
     expect(await loadBinaryMeta(repoRoot, scope, file)).toEqual({
       newSide: undefined,
-      oldSide: { bytes: 24, image: { format: "PNG", height: 8, width: 16 } },
+      oldSide: {
+        bytes: 24,
+        data: png(16, 8),
+        image: { format: "PNG", height: 8, width: 16 },
+      },
     });
   });
 
@@ -476,8 +526,35 @@ describe("binaryMeta reads both sides' size and dimensions", () => {
     const scope: DiffScope = { kind: "all", ref: "HEAD" };
     const file = await changedFile(repoRoot, scope, "logo.png");
     expect(await loadBinaryMeta(repoRoot, scope, file)).toEqual({
-      newSide: { bytes: 124, image: { format: "PNG", height: 16, width: 32 } },
-      oldSide: { bytes: 24, image: { format: "PNG", height: 8, width: 16 } },
+      newSide: {
+        bytes: 124,
+        data: png(32, 16, 100),
+        image: { format: "PNG", height: 16, width: 32 },
+      },
+      oldSide: {
+        bytes: 24,
+        data: png(16, 8),
+        image: { format: "PNG", height: 8, width: 16 },
+      },
+    });
+  });
+
+  test("an oversized side still counts as present, with its size", async () => {
+    const repoRoot = createFixtureRepo("stet-bm-big-", { "keep.ts": "keep\n" });
+    writeFileSync(path.join(repoRoot, "logo.png"), png(16, 8));
+    runGit(repoRoot, ["add", "logo.png"]);
+    runGit(repoRoot, ["commit", "-m", "add logo"]);
+    writeFileSync(path.join(repoRoot, "logo.png"), png(16, 8, 10_000_000));
+
+    const scope: DiffScope = { kind: "all", ref: "HEAD" };
+    const file = await changedFile(repoRoot, scope, "logo.png");
+    expect(await loadBinaryMeta(repoRoot, scope, file)).toEqual({
+      newSide: { bytes: 10_000_024 },
+      oldSide: {
+        bytes: 24,
+        data: png(16, 8),
+        image: { format: "PNG", height: 8, width: 16 },
+      },
     });
   });
 });

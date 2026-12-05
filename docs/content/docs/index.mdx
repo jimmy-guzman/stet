@@ -1,59 +1,44 @@
 ---
 title: Getting started
-description: stet is a read-only companion TUI. It shows the changes of a coding agent in the next terminal pane.
+description: stet is a read-only companion TUI. Run it next to a coding agent to see what the agent changes and to read the code.
 ---
 
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
-import { Callout } from "fumadocs-ui/components/callout";
 import { Card, Cards } from "fumadocs-ui/components/card";
-import {
-  FileText,
-  GitBranch,
-  Palette,
-  PanelsTopLeft,
-  Search,
-} from "lucide-react";
+import { Copy, Eye, FileDiff, Search } from "lucide-react";
 
-## Introduction
-
-`stet` is a read-only companion TUI. You use it to inspect the changes that a coding agent makes. The agent runs in one terminal pane, and stet runs in the next pane. stet answers the questions that you otherwise open an editor for: which files are in the repository, what changed, and what changed most recently.
-
-stet shows you the repository and the diff. It does not review the changes, approve them, or talk to the agent. You decide what to tell the agent next.
+`stet` is a read-only companion TUI. Run your agent in one terminal pane and stet in the next. stet shows what the agent changes, live, and lets you read any file. It never writes to the repository or talks to the agent.
 
 ![stet showing the repository tree beside a diff of a changed file](/screenshots/stet.png)
 
 <Cards>
   <Card
-    icon={<PanelsTopLeft />}
-    title="Panes & layout"
-    href="/docs/guides/panes-and-layout"
+    icon={<Eye />}
+    title="Watch an agent work"
+    href="/docs/workflow/watch-an-agent"
   >
-    Move between the tree and the viewer. Resize, dock, and zoom them.
+    Live changes, the newest change, and the busiest worktree.
   </Card>
   <Card
-    icon={<FileText />}
-    title="Reading files & diffs"
-    href="/docs/guides/reading-files-and-diffs"
+    icon={<FileDiff />}
+    title="Read the changes"
+    href="/docs/workflow/read-the-changes"
   >
-    Read any file, view changes as diffs, and preview images and binary files.
-    Fold code by structure and return to previous locations.
+    Scopes, diffs, folding, and images.
   </Card>
   <Card
     icon={<Search />}
-    title="Search & navigation"
-    href="/docs/guides/search-and-navigation"
+    title="Find your way"
+    href="/docs/workflow/find-your-way"
   >
-    Open any file, find text in the open file, and search the whole repository.
+    Open, find, search, and go back.
   </Card>
   <Card
-    icon={<GitBranch />}
-    title="Scopes & worktrees"
-    href="/docs/guides/scopes-and-worktrees"
+    icon={<Copy />}
+    title="Point the agent at code"
+    href="/docs/workflow/point-the-agent"
   >
-    Choose what the diff compares, and see which worktree an agent works in.
-  </Card>
-  <Card icon={<Palette />} title="Themes" href="/docs/guides/themes">
-    Preview and change themes live, then save one in your configuration.
+    Copy code and `path:line` references.
   </Card>
 </Cards>
 
@@ -61,7 +46,6 @@ stet shows you the repository and the diff. It does not review the changes, appr
 
 <Tabs items={["curl", "npm", "homebrew"]}>
   <Tab value="curl">
-    A standalone binary for macOS and Linux. It needs no runtime.
 
     ```sh
     curl -fsSL https://stet.jimmy.codes/install | bash
@@ -69,7 +53,6 @@ stet shows you the repository and the diff. It does not review the changes, appr
 
   </Tab>
   <Tab value="npm">
-    Works with `npm`, `bun`, `pnpm`, and `yarn`. It installs a prebuilt binary.
 
     ```sh
     npm i -g @jimmy.codes/stet
@@ -77,88 +60,32 @@ stet shows you the repository and the diff. It does not review the changes, appr
 
   </Tab>
   <Tab value="homebrew">
+
     ```sh
     brew install jimmy-guzman/tap/stet
     ```
+
   </Tab>
 </Tabs>
 
-Make sure that stet is installed:
+Run `stet --version` to make sure that it installed. Run `stet upgrade` to update later.
+
+## Run
 
 ```sh
-stet --version
+stet                 # changes since the last commit
+stet main            # changes since a branch, tag, or commit
+stet --staged        # staged changes only
+stet --unstaged      # unstaged changes only
+stet --no-icons      # no Nerd Font icons
+stet --wrap          # wrap long lines
 ```
 
-The command prints the installed release number in `X.Y.Z` form.
+Run stet in the folder that the agent works in. In a folder of repositories, stet opens the one whose `HEAD` reflog changed most recently. Outside Git, it browses the folder.
 
-## Usage
-
-Run `stet` in any directory. In a Git repository, stet compares your uncommitted changes with the current commit (`HEAD`). To compare against a different point in history, pass a Git ref. A Git ref is a name for a commit, such as a branch, a tag, or a commit hash.
-
-```sh
-stet            # uncommitted changes vs the current commit
-stet main       # compare against the main branch
-stet --staged   # start in the staged scope
-stet --unstaged # start in the unstaged scope
-stet --no-icons # plain tree without Nerd Font file-type icons
-stet --wrap     # wrap long lines in the viewer instead of scrolling them horizontally
-stet --editor "nvim +{line} {file}"              # terminal editor for the e key
-stet --ide    "code {repo} --goto {file}:{line}" # GUI/IDE for the o key
-```
-
-The tree opens beside the file viewer. In a Git repository, changed files open as diffs.
-
-With no ref or staging flag, stet opens the current directory for browsing when Git is unavailable. When Git finds no repository there, stet opens the repository directly inside the current folder with the most recent `HEAD` reflog update, or the current directory for browsing when the folder holds none. See [Switch repositories](/docs/guides/scopes-and-worktrees#switch-repositories). See [Search and navigation](/docs/guides/search-and-navigation) for browsing and search. If you initialize Git while stet is open, restart it for Git features.
-
-A new repository with no commits has no `HEAD` to compare against. In that case, stet compares against the empty tree. Staged files show as added, and untracked files show as untracked, as usual. Until the first commit, the scope (what the diff compares) shows `uncommitted vs no commits yet`. After the first commit, stet compares against `HEAD`, as in any other repository.
-
-<Callout title="Nerd Font icons">
-  The tree shows a file-type icon next to each file. These icons are [Nerd
-  Font](https://www.nerdfonts.com/) glyphs. They show correctly only when your
-  terminal uses a Nerd Font. Without one, they show as empty boxes. If your
-  terminal has no Nerd Font, pass `--no-icons` to get a plain tree.
-</Callout>
-
-Press `?` to see the shortcuts available in the current mode. In a Git session, help also shows the marks legend. You can also read the [keybindings reference](/docs/reference/keybindings).
-
-## Configure it
-
-stet runs without a configuration file. You do not have to write one by hand. Set up the app the way that you like it, then press `ctrl-s`.
-
-![The status bar confirming ctrl-s saved the changed settings to the configuration file](/screenshots/save-settings.png)
-
-`ctrl-s` saves your current session settings to your configuration file, `~/.config/stet/config.jsonc` by default. If only `config.json` exists, stet writes to that file. If `$XDG_CONFIG_HOME` is set, the file is under that folder. The saved settings are the theme, icons, line wrap, the sidebar, the search toggles, and any `--editor` or `--ide` flag. If no file exists and all settings are at their defaults, `ctrl-s` writes no file. To edit the file yourself in that case, create it first. stet writes only the settings that differ from the file. Each write is a small edit that keeps your comments, and the status bar names what changed.
-
-You can also edit the file yourself. The file has more settings than the keys can change:
-
-```jsonc title="~/.config/stet/config.jsonc"
-{
-  "theme": { "dark": "catppuccin-mocha", "light": "catppuccin-latte" }, // follow the terminal
-  "editor": "nvim +{line} {file}", // the e key
-  "ide": "code {repo} --goto {file}:{line}", // the o key
-  "keybindings": { "toggle-sidebar": "ctrl+e" },
-}
-```
-
-The file holds themes, editors, keybindings, file associations, and icons. The [configuration reference](/docs/reference/configuration) describes each key.
-
-## Upgrade
-
-```sh
-stet upgrade
-```
-
-`stet upgrade` updates stet to the latest release through the channel that installed it:
-
-- A standalone install runs the install script again.
-- An `npm` install runs `npm`.
-- A Homebrew install runs `brew upgrade`.
-
-First, the command reads the latest release from GitHub. If your version is the same or newer, it prints `stet X.Y.Z is already up to date` and runs nothing. If the request to GitHub fails, the command runs the update anyway.
-
-While stet runs, it also looks for a newer release in the background. If one is available, stet prints a one-line notice when it exits normally. This background request does not block or interrupt the session.
+Press `?` for the keys. Press `ctrl-s` to [save your settings](/docs/reference/configuration#save-from-the-app).
 
 ## Requirements
 
-- `git` for repository features
-- A Nerd Font for the file-type icons in the tree. This is optional. Without one, use `--no-icons`.
+- `git`, for diffs. Without Git, stet only browses.
+- A [Nerd Font](https://www.nerdfonts.com/), for icons. Optional. Without one, use `--no-icons`.

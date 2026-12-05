@@ -1,4 +1,4 @@
-import { Eye, GitBranch, ListTree, Search } from "lucide-react";
+import { Copy, Eye, FileDiff, Search } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -8,24 +8,24 @@ import { InstallCommand } from "./install-command";
 
 const features = [
   {
-    icon: ListTree,
-    title: "Live repo tree",
-    body: "The git-backed tree renders first: tracked and untracked files, with staged, unstaged, mixed, and untracked marked in place.",
+    icon: Eye,
+    title: "Watch an agent work",
+    body: "Live updates as the agent edits and commits. The busiest worktree comes first.",
   },
   {
-    icon: Eye,
-    title: "Read-only viewer",
-    body: "Open any file with syntax highlighting, or a changed file as a diff. Fold by structure, expand git gaps, toggle the full file.",
+    icon: FileDiff,
+    title: "Read the changes",
+    body: "Diffs against any scope or commit, with folding and image previews.",
   },
   {
     icon: Search,
-    title: "Find and search",
-    body: "Find within the open file, or search file contents across the repo, scoped to the changes or the whole tree.",
+    title: "Find your way",
+    body: "Open any file, find text, and search the repository.",
   },
   {
-    icon: GitBranch,
-    title: "Scopes and worktrees",
-    body: "Compare against any ref, drill into recent commits, and switch between git worktrees in place without leaving the view.",
+    icon: Copy,
+    title: "Point the agent at code",
+    body: "Copy code or a path:line reference to paste back to the agent.",
   },
 ];
 
@@ -37,17 +37,16 @@ export default function Page() {
           read-only companion TUI
         </p>
         <h1 className="max-w-3xl font-mono text-4xl leading-tight font-bold tracking-tight text-balance sm:text-6xl">
-          Inspect an agent&apos;s changes as they happen
+          See what your agent changes, and read the code around it
         </h1>
         <p className="text-fd-muted-foreground max-w-2xl text-lg text-balance">
-          Run an agent in one terminal pane and stet in another. See the repo
-          tree, diffs, and latest activity, without putting stet in the agent
-          loop.
+          Run your agent in one pane and stet in the next. See the changes live,
+          and read any file.
         </p>
         <InstallCommand command={`curl -fsSL ${siteUrl}/install | bash`} />
         <p className="text-fd-muted-foreground max-w-xl text-sm text-balance">
-          Run <code className="text-fd-foreground font-mono">stet</code> in a
-          Git repository. The repository tree opens beside the file viewer.
+          Run <code className="text-fd-foreground font-mono">stet</code> in the
+          folder that your agent works in. The tree opens beside the viewer.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <Link
@@ -97,9 +96,8 @@ export default function Page() {
           A read-only view
         </h2>
         <p className="text-fd-muted-foreground mx-auto mt-4 max-w-xl text-balance">
-          stet reads repository state and displays it. You decide what to tell
-          the agent and whether to accept its changes. stet does not send
-          messages, modify repository files, or keep a project database.
+          stet never writes to the repository or talks to the agent. You decide
+          what happens next.
         </p>
         <p className="text-fd-muted-foreground mx-auto mt-6 max-w-xl font-mono text-sm text-balance">
           The name comes from the proofreader&apos;s mark for &quot;let it

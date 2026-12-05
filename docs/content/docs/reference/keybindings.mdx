@@ -1,9 +1,9 @@
 ---
 title: Keybindings
-description: Each stet shortcut that you can rebind, grouped by what it acts on. Press ? in the app for the shortcuts available in the current mode.
+description: Every stet key, grouped by what it acts on. Press ? in the app for the keys of the current view.
 ---
 
-You can do everything in stet with the keyboard. Press `?` to see shortcuts for the current mode. The marks legend is available in Git sessions. Overlays (pickers, menus, and the quit confirmation) show their own keys in a hint row at their bottom edge. This page does not repeat those keys.
+Press `?` in the app for the keys of the current view. Overlays show their own keys at the bottom.
 
 {/* GENERATED-KEYS: edit src/help/keys.ts then run bun run gen:keys */}
 
@@ -71,59 +71,22 @@ You can do everything in stet with the keyboard. Press `?` to see shortcuts for 
 
 {/* /GENERATED-KEYS */}
 
-## Custom keybindings
+## Rebind keys
 
-You can rebind each key above in the `keybindings` section of your [configuration](/docs/reference/configuration). Map a rebind id from the tables to a combo, to a list of combos, or to `false` to remove the binding.
+Map a rebind id to a key, a list of keys, or `false` in your [configuration](/docs/reference/configuration):
 
 ```jsonc title="~/.config/stet/config.jsonc"
 {
   "keybindings": {
-    "toggle-sidebar": "ctrl+e", // one combo
-    "cursor-down": ["j", "↓"], // several
-    "toggle-wrap": false, // unbind
+    "toggle-sidebar": "ctrl+e",
+    "cursor-down": ["j", "↓"],
+    "toggle-wrap": false,
   },
 }
 ```
 
-A combo is optional `ctrl` or `shift` modifiers, joined by `+` or `-`, then a key. The key is one of these:
-
-- A letter
-- A symbol, such as `?` or `[`
-- An arrow, such as `↑` or `up`
-- An F-key
-- One of `tab`, `enter`, `return`, `esc`, `space`, `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, or `pagedown`
-
-A single uppercase letter means shift, so `"G"` is the same as `"shift+g"`. Modifiers must match exactly, so a binding of `"s"` never fires on `ctrl+s`. The one exception is shift on a symbol key, which stet ignores.
-
-The tables show the primary combo of each action. Some movement actions also keep an arrow as a second default: `↑` / `↓` beside `j` / `k`, and `←` / `→` beside `h` / `l`.
-
-stet skips unknown action IDs and applies the other valid bindings. If a combo does not parse, that action keeps its default. If you bind one combo to two actions, stet registers both. The internal dispatch order of stet decides which one fires, not the order of these tables. Do not rely on that order. Set the action that you do not want to `false`.
-
-At startup, stet shows only the first configuration problem that it finds, so a different problem can hide a keybinding problem. `?` and `--help` always show the bindings that are in effect.
-
-Keys in overlays (pickers, menus, the quit confirmation, and the search pane) and `ctrl+c` are fixed. After you press `enter` in a find, `n` and `N` move between its matches until `esc` clears it.
+A key is a letter, a symbol, an arrow, an F-key, or a named key such as `tab` or `esc`, with optional `ctrl+` or `shift+`. `"G"` means `shift+g`. Keys inside overlays and the search view, and `ctrl+c`, cannot change.
 
 ## Mouse
 
-You can also use the mouse:
-
-- Click a file to open it, a folder to expand or collapse it, or a viewer line to move the caret there.
-- Click items in the overlays and the search pane. Click the search query or the Git search filter to type in it.
-- Move the pointer over a list in an overlay to move its highlight. In the theme switcher, this previews the theme live.
-- Click outside an overlay to close it. The theme switcher then goes back to the theme you had before. The quit confirmation stays open until you answer it.
-- Click a pane to focus it. The wheel scrolls the pane under the pointer. In the viewer, `Shift` and the wheel scroll long lines sideways.
-- Drag the scrollbar of the tree or of the search results to scroll it.
-- Drag the divider between the tree and the viewer to resize the tree. Double-click it to reset the size.
-- In Git sessions, click the repository or branch in the header to open the worktree picker. Click the scope, or a commit's subject, to open the scope picker. Click the changed count to toggle the changes-only filter.
-- Click a hint in the status bar to do what it names, such as `? help`. Click the recent file to open it.
-- Click the viewer's line counts (`+12 -3`) to switch between the diff and the full file.
-- Use the back and forward side buttons of your mouse to move through the viewer history, as `<` and `>` do.
-- Right-click a tree row, viewer line, search result, or binary preview to open its context menu. The menu lists the actions that apply there. `Shift+F10` opens the same menu on the focused pane. While a menu is open, a click anywhere else only closes it.
-
-The pointer shape shows what a press does. It is a hand over things you can click, a text cursor over text you can select, and a resize cursor over the divider. Rows that you can click also highlight under the pointer. A scrollbar brightens under the pointer and while you drag it. Your terminal must support pointer shapes (OSC 22) for the shape to change.
-
-![The viewer's context menu listing its copy and open actions](/screenshots/context-menu.png)
-
-The menu shows only the actions that apply where you open it, so it can be shorter. For example, a folder in the tree offers only Copy path. The menu shows no disabled items.
-
-Drag across text in the viewer to select it. stet copies it when you release the button. See [Select and copy](/docs/guides/reading-files-and-diffs#select-and-copy) for the other gestures. If you hold the pointer past the top or bottom of the viewer, the viewer scrolls and the selection continues. When long lines do not wrap, the left and right edges also scroll, except in a selection of whole lines. If the terminal forwards `Shift+mouse`, a shift-click extends the selection. Some terminals keep that gesture for their own text selection.
+Click to open, focus, or toggle. Scroll with the wheel. Drag to select and copy, or to resize the tree. Right-click for the context menu. Click the header and the status bar to do what they name.

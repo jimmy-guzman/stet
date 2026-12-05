@@ -275,22 +275,6 @@ const screens = [
   },
   {
     /**
-     * Open an unchanged file: plain syntax-highlighted source, no diff gutters. The file must stay
-     * unchanged in the `BASE_REF..HEAD` window; `process.ts` used to be one and drifted into it, so
-     * this shot silently became a diff. Almost every source file has changed in the window since.
-     */
-    name: "read-only",
-    steps: [
-      "Ctrl+P",
-      'Type "relative-time.test"',
-      "Sleep 400ms",
-      "Enter",
-      "Sleep 800ms",
-    ].join("\n"),
-    worktree: true,
-  },
-  {
-    /**
      * Open the planted demo image. The viewer draws it above its metadata (type, dimensions, size)
      * and the open-externally affordance instead of a blank diff pane. The image is untracked, so
      * it reads as an added binary.

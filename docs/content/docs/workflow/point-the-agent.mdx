@@ -1,0 +1,24 @@
+---
+title: Point the agent at code
+description: Copy code and path-and-line references to paste into the agent conversation.
+---
+
+Copy from stet, then paste into the agent conversation.
+
+| Action | Copies |
+| --- | --- |
+| `y` | `path:line`, `path:line-line` for a selection, or `path` in the tree |
+| `Y` | the selected text, or the whole file |
+| drag | the text you drag across, on release |
+| double-click / triple-click | a word / a line |
+| `Shift+↑` / `Shift+↓` | selects lines from the caret |
+
+Right-click, or press `Shift+F10`, for the actions that apply where you are.
+
+![The viewer's context menu listing its copy and open actions](/screenshots/context-menu.png)
+
+## Open in your editor
+
+Press `e` for your terminal editor, or `o` for your IDE. [Configuration](/docs/reference/configuration#editor-and-ide) sets which ones.
+
+Over SSH, the status bar says `sent` instead of `copied`. Your terminal needs OSC 52 to put the text on your clipboard.

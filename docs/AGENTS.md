@@ -16,6 +16,7 @@ The site deploys from `main` on every push while the CLI release is gated to `pa
 
 - MDX content lives under `content/docs/`, wired through `lib/source.ts` (`loader` over `docs.toFumadocsSource()`). Navigation order comes from `meta.json` files; every page needs `title` and `description` frontmatter.
 - Add a page by creating `content/docs/<path>.mdx` and listing its slug in the relevant `meta.json`. The URL is `/docs/<path>` (the loader `baseUrl` is `/docs`).
+- Moving or renaming a page adds a permanent redirect from its old URL in `next.config.mjs`, beside the existing ones, so external links and search results keep working.
 - `reference/keybindings.mdx` has a `GENERATED-KEYS` region populated by `bun run gen:keys` from the TUI's `src/help/keys.ts`. Never hand-edit inside that fence; run the generator.
 - Frontmatter is YAML, so a `description` containing a colon followed by a space fails the parse (`Nested mappings are not allowed in compact mappings`). Rewrite the sentence rather than quoting it, which is what every existing description does.
 
@@ -36,6 +37,7 @@ The mechanics:
 
 ### Editorial standards
 
+- **Less is more.** A page says what to press and what happens, mostly in a key table. Cut how-it-works detail, rationale, edge cases the UI already explains, and any sentence that repeats another page. When in doubt, delete. The 2026-12 redo cut the docs from about 10,000 words to 3,000 on this rule.
 - Treat the repo-root `README.md` as stet's user-facing contract, `packages/tui/SPEC.md` and `packages/tui/AGENTS.md` as its invariants, and the implementation or observed CLI output as the source for exact details. Do not treat existing docs copy as proof that a behavioral claim is current.
 - Use `TUI` without expanding it. The docs are for readers who already know the acronym.
 - Begin a getting-started flow with a concise introduction that defines the product and maps its main capabilities. Follow it with installation, a verification step, and the first run. Keep reference pages organized around lookup rather than forcing this order everywhere.
@@ -61,21 +63,23 @@ Where generating the fact is too heavy for a guard, such as the language matrix'
 | Config keys, environment variables, editor / theme settings | `docs/content/docs/reference/configuration.mdx` | `packages/tui/src/config/schema.ts`, `packages/tui/src/editor/reference.ts` |
 | Keybindings | `docs/content/docs/reference/keybindings.mdx` (`GENERATED-KEYS`) | `packages/tui/src/help/keys.ts`, `packages/tui/src/keys/actions.ts`, then `bun run gen:keys` |
 | Install, usage, flags, requirements | `docs/content/docs/index.mdx` | `packages/tui/src/cli.ts` |
-| Pane focus, resize, docking, zoom, and their minimums and defaults | `docs/content/docs/guides/panes-and-layout.mdx` | `packages/tui/src/layout/regions.ts`, the pane actions in `packages/tui/src/state.ts` |
+| Scopes, what each compares | `docs/content/docs/workflow/read-the-changes.mdx` | `scopeLabel` and `scopeMenuLabel` in `packages/tui/src/cli.ts`, `selectScope` in `packages/tui/src/state.ts` |
+| Worktree and repository activity, recency windows | `docs/content/docs/workflow/watch-an-agent.mdx` | `packages/tui/src/git/worktree.ts`, `packages/tui/src/git/repos.ts`, `packages/tui/src/git/activity.ts` |
+| Pane focus, resize, docking, zoom, and their minimums and defaults | `docs/content/docs/customize/layout.mdx` | `packages/tui/src/layout/regions.ts`, the pane actions in `packages/tui/src/state.ts` |
 
 ### Coverage
 
 Not every gap is a page. Per the self-explaining-interface standard above, a gap can be closed in the UI instead. What exists and is maintained, and the gaps an audit found; check a box when a gap is closed in a page or in-app, and add a row when one is filled or found.
 
+The pages follow the loop a reader runs, not the feature list: Getting started, then **Workflow** (watch an agent work, read the changes, find your way, point the agent at code), then **Customize** (layout, themes), then **Reference** (keybindings, configuration, languages, troubleshooting). A new feature joins the workflow step where a reader needs it; it gets a page of its own only when no step fits.
+
 - [x] Getting started (`index.mdx`)
-- [x] Guides: panes & layout, reading files & diffs, search & navigation, scopes & worktrees, themes
-- [x] Reference: keybindings, configuration, languages
+- [x] Workflow: `workflow/watch-an-agent.mdx`, `read-the-changes.mdx`, `find-your-way.mdx`, `point-the-agent.mdx`
+- [x] Customize: `customize/layout.mdx`, `customize/themes.mdx`
+- [x] Reference: keybindings, configuration, languages, troubleshooting
 - [x] The tree marks (change kinds `M`/`A`/`D`/`R`/`U`, stage colors, recency): explained in-app by the `?` legend, not a page (#331)
-- [x] The panes themselves (focus, resize, docking, zoom): `guides/panes-and-layout.mdx`
-- [ ] The rest of the interface: the status bar tiers and the header (a short guide, or more in-app cues)
-- [ ] Guide: working alongside an agent (the loop, live refresh and the safety poll, the non-goals contract)
-- [ ] Reference: troubleshooting (`R` vs `r`, server downloads, gopls, Nerd Fonts, clipboard, config parse errors)
-- [ ] Under-documented on existing pages: `session` scope's fixed base, the search pathspec grammar, large-file truncation, the changes-only filter
+- [x] Working alongside an agent (live refresh, recency, worktree activity): `workflow/watch-an-agent.mdx`
+- [x] `since session start` scope, the search filter, large-file loading (`f`), the changes-only filter (`c`)
 
 ## Markdown for agents
 

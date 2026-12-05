@@ -1,0 +1,38 @@
+---
+title: Read the changes
+description: Choose what the diff compares, read diffs, fold code, and preview images.
+---
+
+A changed file opens as a diff. Any other file opens as source. Changed words in a line have a stronger tint.
+
+## Choose what the diff compares
+
+Press `s` to pick a scope.
+
+![The scope picker grouping the diff scopes under changes and history](/screenshots/scope-picker.png)
+
+| Scope | Shows |
+| --- | --- |
+| uncommitted | all changes since the last commit, or since the ref you passed |
+| staged | staged changes, against the same base as uncommitted |
+| unstaged | unstaged changes |
+| since session start | everything since the commit that you started stet on |
+| last commit | the newest commit |
+| commits → | any recent commit |
+
+## Read a diff
+
+| Key | Action                                              |
+| --- | --------------------------------------------------- |
+| `v` | switch between the diff and the full file           |
+| `z` | fold the block at the caret, or expand hidden lines |
+| `x` | wrap long lines                                     |
+| `f` | load the rest of a large file                       |
+
+![A diff with a function's body folded behind a "lines folded" marker, its signature still visible](/screenshots/folding.png)
+
+## Images
+
+stet draws PNG, JPEG, WebP, and GIF images. A changed image shows old and new side by side. Press `O` to open any file in its default app.
+
+![stet drawing an image above its type, dimensions, and size](/screenshots/binary-preview.png)

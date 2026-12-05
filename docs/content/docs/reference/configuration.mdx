@@ -99,7 +99,7 @@ To add a theme, put a [Zed theme](https://zed.dev/docs/extensions/themes) file i
 }
 ```
 
-A file entry matches by `filenames`, `globs`, `extensions` (no dot), or `dotfiles`. The most specific match wins: filename, then glob, then extension, then dotfile. A glob with `/` matches the path from the repository root. Matching ignores case unless `caseSensitive` is `true`.
+A file entry matches by `filenames`, `globs`, `extensions` (no dot), or `dotfiles`. For `syntax` and `icon` separately, the most specific match wins: filename, then glob, then extension, then dotfile. A glob with `/` matches the path from the repository root. Matching ignores case unless `caseSensitive` is `true`.
 
 At the same level, your entries win over the built-ins. Set `syntax` or `icon` to `false` for plain text or the generic file icon.
 

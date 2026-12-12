@@ -52,7 +52,7 @@ test("highlightSnippet colors code with the active theme's syntax colors", async
 
 test("highlightSnippet carries markdown emphasis as bold and italic", async () => {
   const [line] = await highlightSnippet(
-    "plain **strong** and _soft_",
+    "plain **strong** and _soft_ ~~gone~~",
     "markdown"
   );
 
@@ -61,5 +61,6 @@ test("highlightSnippet carries markdown emphasis as bold and italic", async () =
 
   expect(attributesOf("**strong**")).toBe(TextAttributes.BOLD);
   expect(attributesOf("_soft_")).toBe(TextAttributes.ITALIC);
+  expect(attributesOf("~~gone~~")).toBe(TextAttributes.STRIKETHROUGH);
   expect(attributesOf("plain ")).toBeUndefined();
 });

@@ -2,11 +2,13 @@ import { createTextAttributes } from "@opentui/core";
 import type { RenderDiffFilesResult } from "@pierre/diffs";
 import { Predicate } from "effect";
 
-// Flattens the per-line HAST that `@pierre/diffs` emits (one <div> per line,
-// Children are <span style="color:#rrggbb;font-style:italic">text</span>) into terminal-ready
-// Spans. `@pierre/diffs` renders for the DOM; this is the piece it cannot give
-// Us. The node type comes from the library's own result, so no `hast` or DOM
-// Dependency is needed.
+/*
+ * Flattens the per-line HAST that `@pierre/diffs` emits (one <div> per line,
+ * children are <span style="color:#rrggbb;font-style:italic">text</span>) into
+ * terminal-ready spans. `@pierre/diffs` renders for the DOM; this is the piece
+ * it cannot give us. The node type comes from the library's own result, so no
+ * `hast` or DOM dependency is needed.
+ */
 
 type HastNode = RenderDiffFilesResult["additionLines"][number];
 

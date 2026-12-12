@@ -71,6 +71,19 @@ describe("flattenLineSpans", () => {
     ]);
   });
 
+  test("lets a span's own font style replace its ancestor's", () => {
+    const line = element([
+      element(
+        [element([text("x")], "color:#fff;font-weight:bold")],
+        "font-style:italic"
+      ),
+    ]);
+
+    expect(flattenLineSpans(line)).toEqual([
+      { attributes: TextAttributes.BOLD, fg: "#fff", text: "x" },
+    ]);
+  });
+
   test("strips a trailing newline from the final span", () => {
     const line = element([span("#fff", "end\n")]);
 

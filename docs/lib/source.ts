@@ -1,7 +1,19 @@
-import { docs } from "collections/server";
 import { loader } from "fumadocs-core/source";
+import { defineDocs } from "fumadocs-mdx/macro";
 
 import { siteUrl } from "@/lib/site";
+
+const docs = defineDocs({
+  dir: "content/docs",
+  docs: {
+    postprocess: {
+      // The default output for a collection renders components through `renderToMarkdown`,
+      // which names each one after its minified function (`<Component>`, `<l>`). The string
+      // output keeps each component as its authored JSX.
+      includeProcessedMarkdown: { output: "string" },
+    },
+  },
+});
 
 export const source = loader({
   baseUrl: "/docs",

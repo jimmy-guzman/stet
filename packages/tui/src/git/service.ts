@@ -692,8 +692,9 @@ export const GitLive = Layer.effect(
 
         return commitTimes.pipe(
           Effect.flatMap((times) =>
-            Effect.all(
-              worktrees.map((worktree) =>
+            Effect.forEach(
+              worktrees,
+              (worktree) =>
                 indexEnv(worktree.path).pipe(
                   Effect.flatMap((env) =>
                     process
@@ -708,8 +709,7 @@ export const GitLive = Layer.effect(
                     )
                   ),
                   Effect.orElseSucceed(constVoid)
-                )
-              ),
+                ),
               { concurrency: "unbounded" }
             )
           ),

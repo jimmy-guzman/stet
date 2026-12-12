@@ -57,54 +57,16 @@ export const createTreeModel = () => {
     tree.focusPath(encodeId(id));
   };
 
-  const setExpanded = (next: Set<string>) => {
-    for (const id of expanded.symmetricDifference(next)) {
-      const item = tree.getItem(encodeId(id));
-
-      if (item !== null && "expand" in item) {
-        if (next.has(id)) {
-          item.expand();
-        } else {
-          item.collapse();
-        }
-      }
-    }
-
-    expanded = new Set(next);
-    tree.focusPath(encodeId(focusIntent));
+  // Trees applies exactly these states: a directory's own intent survives its collapsed ancestors,
+  // And intent for a directory the tree lacks waits in `expanded` until a sync adds it.
+  const applyExpansion = () => {
+    tree.setExpandedPaths([...expanded].map(encodeId));
   };
 
-  const restoreExpansion = (initializing: boolean) => {
-    const collapsedAncestors = new Set<string>();
-
-    for (const id of expanded) {
-      if (!initializing && directories.has(id.slice(4))) {
-        continue;
-      }
-
-      if (!initializing) {
-        const item = tree.getItem(encodeId(id));
-
-        if (item !== null && "expand" in item) {
-          item.expand();
-        }
-      }
-
-      // Trees expands ancestors too, even when restoring a hidden child's intent.
-      for (const parent of ancestors(id.slice(4))) {
-        if (!expanded.has(`dir:${parent}`)) {
-          collapsedAncestors.add(parent);
-        }
-      }
-    }
-
-    for (const path of collapsedAncestors) {
-      const item = tree.getItem(`${path}/`);
-
-      if (item !== null && "collapse" in item) {
-        item.collapse();
-      }
-    }
+  const setExpanded = (next: Set<string>) => {
+    expanded = new Set(next);
+    applyExpansion();
+    tree.focusPath(encodeId(focusIntent));
   };
 
   const syncPaths = (nextFiles: Map<string, RepoFile>) => {
@@ -154,14 +116,12 @@ export const createTreeModel = () => {
     }
 
     if (initializing) {
-      tree.resetPaths([...nextFiles.keys()].map(encodeFile), {
-        initialExpandedPaths: [...expanded].map(encodeId),
-      });
+      tree.resetPaths([...nextFiles.keys()].map(encodeFile));
     } else if (operations.length > 0) {
       tree.batch(operations);
     }
 
-    restoreExpansion(initializing);
+    applyExpansion();
 
     files = nextFiles;
     directories = nextDirectories;

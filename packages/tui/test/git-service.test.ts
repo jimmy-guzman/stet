@@ -585,15 +585,9 @@ test("Git.refIsDiffable separates the sides git diff can take", async () => {
   const answers = await Effect.runPromise(
     Git.pipe(
       Effect.flatMap((git) =>
-        Effect.all(
-          [
-            "HEAD",
-            "other",
-            "other...HEAD",
-            "nosuchref",
-            blob,
-            "HEAD@{500}",
-          ].map((ref) => git.refIsDiffable(repo, ref))
+        Effect.forEach(
+          ["HEAD", "other", "other...HEAD", "nosuchref", blob, "HEAD@{500}"],
+          (ref) => git.refIsDiffable(repo, ref)
         )
       ),
       Effect.provide(GitLive.pipe(Layer.provide(ProcessLive)))

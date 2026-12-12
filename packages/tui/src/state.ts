@@ -345,13 +345,11 @@ const loadDiffView = (
         fileContent: undefined,
         showFileContent: false,
       })),
-      Effect.catch(() =>
-        Effect.succeed<DiffBase>({
-          diff: { patch: "" },
-          fileContent: undefined,
-          showFileContent: false,
-        })
-      )
+      Effect.orElseSucceed((): DiffBase => ({
+        diff: { patch: "" },
+        fileContent: undefined,
+        showFileContent: false,
+      }))
     )
   );
 };
@@ -444,14 +442,14 @@ const readSearchLines = async (
 
   return await runtime.runPromise(
     File.use((file) =>
-      Effect.all(
-        paths.map((path) =>
+      Effect.forEach(
+        paths,
+        (path) =>
           file
             .content(root, path, { full: false })
             .pipe(
               Effect.map((content) => [path, contentLines(content)] as const)
-            )
-        ),
+            ),
         // Bounded: a capped result set can still touch hundreds of files, and
         // Unbounded async reads would open that many descriptors at once.
         { concurrency: 16 }
@@ -1208,22 +1206,21 @@ const createState = () => {
             () => plainProbeEpoch === visit
           )
         ).pipe(
-          Effect.flatMap((changed) =>
-            changed === true
-              ? File.use((file) =>
-                  file.content(src.root, src.path, {
-                    fingerprint: true,
-                    full: src.full,
-                  })
-                ).pipe(
-                  Effect.map((current) =>
-                    current.kind === "text" &&
-                    current.fingerprint === fingerprint
-                      ? true
-                      : undefined
-                  )
+          Effect.filterOrElse(
+            (changed) => changed !== true,
+            () =>
+              File.use((file) =>
+                file.content(src.root, src.path, {
+                  fingerprint: true,
+                  full: src.full,
+                })
+              ).pipe(
+                Effect.map((current) =>
+                  current.kind === "text" && current.fingerprint === fingerprint
+                    ? true
+                    : undefined
                 )
-              : Effect.succeed(changed)
+              )
           )
         ),
         { signal: controller.signal }
@@ -4096,7 +4093,7 @@ const createState = () => {
                 }).pipe(
                   // A read that fails on a live worktree is the other direction: `git diff HEAD`
                   // Stops working the moment HEAD becomes unborn, and no success path can see it.
-                  Effect.flatMap(() => repairBase)
+                  Effect.andThen(repairBase)
                 )
               )
             );

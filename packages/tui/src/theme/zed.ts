@@ -6,6 +6,9 @@ import { lerpHex } from "@/utils/color";
 /** A Zed-format theme, the only theme shape the highlighter reads and the one stet derives from. */
 export type ZedTheme = Theme;
 
+/** One `syntax` scope's style: a bare color, or a color with font settings. */
+export type SyntaxStyle = NonNullable<ThemeStyle["syntax"]>[string];
+
 // Display P3 primaries to linear sRGB (CSS Color 4). The terminal and OpenTUI only take sRGB hex,
 // And two bundled themes (`pierre-*-vibrant`) write every color as `color(display-p3 r g b)`.
 const P3_TO_SRGB = [
@@ -85,20 +88,44 @@ export const opaqueHex = (value: string, under: string) => {
 const FALLBACK_BACKGROUND = "#000000";
 
 /**
- * Each scope's color as opaque hex, dropping font settings and any scope without a parseable color:
- * a terminal cell has a color and nothing else, so that is all the viewer reads.
+ * Each scope's color as opaque hex, keeping its font settings (the viewer draws them as bold and
+ * italic). A color that does not parse is dropped, and a scope left with nothing is dropped whole;
+ * a scope with only a font setting stays, since the highlighter colors it from its parent scope.
  */
 const normalizeSyntax = (
   syntax: NonNullable<ThemeStyle["syntax"]>,
   under: string
 ) =>
   Object.fromEntries(
-    Object.entries(syntax).flatMap(([scope, setting]) => {
-      const color = Predicate.isString(setting) ? setting : setting.color;
-      const hex = color === undefined ? undefined : opaqueHex(color, under);
+    Object.entries(syntax).flatMap(
+      // Annotated: `flatMap` infers a union of the branch tuples, which `fromEntries` rejects.
+      ([scope, setting]): [string, SyntaxStyle][] => {
+        const color = Predicate.isString(setting) ? setting : setting.color;
 
-      return hex === undefined ? [] : [[scope, hex]];
-    })
+        const hex = Predicate.isString(color)
+          ? opaqueHex(color, under)
+          : undefined;
+
+        if (Predicate.isString(setting)) {
+          return hex === undefined ? [] : [[scope, hex]];
+        }
+
+        // Bundled themes write `null` for an unset font setting.
+        const normalized = {
+          ...(hex !== undefined && { color: hex }),
+          ...(Predicate.isString(setting.font_style) && {
+            font_style: setting.font_style,
+          }),
+          ...(Predicate.isNumber(setting.font_weight) && {
+            font_weight: setting.font_weight,
+          }),
+        };
+
+        return Object.keys(normalized).length === 0
+          ? []
+          : [[scope, normalized]];
+      }
+    )
   );
 
 /**

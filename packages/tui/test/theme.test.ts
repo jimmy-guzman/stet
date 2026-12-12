@@ -166,7 +166,7 @@ describe("normalizeTheme", () => {
     ).toEqual([]);
   });
 
-  test("normalizes syntax to opaque colors, one per scope", () => {
+  test("normalizes syntax to opaque colors, keeping font settings", () => {
     const theme = normalizeTheme({
       appearance: "dark",
       name: "p3",
@@ -174,13 +174,16 @@ describe("normalizeTheme", () => {
         background: "#000000",
         syntax: {
           comment: { color: "color(display-p3 1 1 1)", font_style: "italic" },
+          emphasis: { font_style: "italic" },
           keyword: "#FF000080",
+          string: { color: "not a color" },
         },
       },
     });
 
     expect(theme.style.syntax).toEqual({
-      comment: "#ffffff",
+      comment: { color: "#ffffff", font_style: "italic" },
+      emphasis: { font_style: "italic" },
       keyword: "#800000",
     });
   });

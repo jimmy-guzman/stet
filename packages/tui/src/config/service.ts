@@ -11,7 +11,7 @@ import { ConfigWriteError } from "./write-error";
 export class Config extends Context.Service<
   Config,
   {
-    readonly load: () => Effect.Effect<LoadedConfig>;
+    readonly load: Effect.Effect<LoadedConfig>;
     /**
      * Writes the snapshot's divergences back to the user config (the first existing candidate, else
      * a fresh `config.jsonc`), preserving comments.
@@ -37,27 +37,26 @@ export const ConfigLive = Layer.effect(
     // No config file is the common case: defaults, no issue. A real read failure
     // (permissions, etc.) is downgraded to defaults plus an issue so the TUI
     // Always boots; only parse/validation issues come from loadConfigText.
-    load: () =>
-      Effect.gen(function* configLoad() {
-        const path = yield* firstExistingConfig;
+    load: Effect.gen(function* configLoad() {
+      const path = yield* firstExistingConfig;
 
-        if (path === undefined) {
-          return { config: {}, issues: [] };
-        }
+      if (path === undefined) {
+        return { config: {}, issues: [] };
+      }
 
-        return yield* Effect.tryPromise({
-          catch: (cause) =>
-            new ConfigReadError({
-              message: `could not read config: ${String(cause)}`,
-            }),
-          try: async () => await Bun.file(path).text(),
-        }).pipe(
-          Effect.map(loadConfigText),
-          Effect.catch((error) =>
-            Effect.succeed({ config: {}, issues: [error.message] })
-          )
-        );
-      }),
+      return yield* Effect.tryPromise({
+        catch: (cause) =>
+          new ConfigReadError({
+            message: `could not read config: ${String(cause)}`,
+          }),
+        try: async () => await Bun.file(path).text(),
+      }).pipe(
+        Effect.map(loadConfigText),
+        Effect.catch((error) =>
+          Effect.succeed({ config: {}, issues: [error.message] })
+        )
+      );
+    }),
     persistSettings: (snapshot) =>
       Effect.gen(function* persist() {
         const existing = yield* firstExistingConfig;

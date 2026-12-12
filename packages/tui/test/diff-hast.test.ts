@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { createTextAttributes, TextAttributes } from "@opentui/core";
 import type { RenderDiffFilesResult } from "@pierre/diffs";
 
 import { flattenLineSpans } from "@/diff/hast";
@@ -38,6 +39,36 @@ describe("flattenLineSpans", () => {
     const line = element([text("plain")]);
 
     expect(flattenLineSpans(line)).toEqual([{ text: "plain" }]);
+  });
+
+  test("carries a token's font style as text attributes", () => {
+    const line = element([
+      element([text("strong")], "color:#fff;font-weight:bold"),
+      element([text("both")], "color:#fff;font-style:italic;font-weight:700"),
+      element([text("gone")], "color:#fff;text-decoration:line-through"),
+      span("#fff", "plain"),
+    ]);
+
+    expect(flattenLineSpans(line)).toEqual([
+      { attributes: TextAttributes.BOLD, fg: "#fff", text: "strong" },
+      {
+        attributes: createTextAttributes({ bold: true, italic: true }),
+        fg: "#fff",
+        text: "both",
+      },
+      { attributes: TextAttributes.STRIKETHROUGH, fg: "#fff", text: "gone" },
+      { fg: "#fff", text: "plain" },
+    ]);
+  });
+
+  test("inherits a font style from an ancestor span", () => {
+    const line = element([
+      element([span("#abcdef", "nested")], "font-style:italic"),
+    ]);
+
+    expect(flattenLineSpans(line)).toEqual([
+      { attributes: TextAttributes.ITALIC, fg: "#abcdef", text: "nested" },
+    ]);
   });
 
   test("strips a trailing newline from the final span", () => {

@@ -1,21 +1,11 @@
 import path from "node:path";
 
-import { Option, Predicate, Result, Schema } from "effect";
+import { Predicate, Result, Schema } from "effect";
 
 import { isReservedThemeName } from "./registry";
-import type { ZedTheme } from "./zed";
+import type { SyntaxStyle, ZedTheme } from "./zed";
 
 const isJsonObject = Schema.is(Schema.JsonObject);
-
-/**
- * One scope's color: a bare color, or a settings object whose `color` stet reads. Zed files write
- * `null` for unset settings, so only `color` is decoded and the rest (font settings a terminal cannot
- * render) is ignored.
- */
-const SyntaxColor = Schema.Union([
-  Schema.String,
-  Schema.Struct({ color: Schema.optionalKey(Schema.NullOr(Schema.String)) }),
-]);
 
 /** A Zed theme family file, the format Zed's theme extensions ship. */
 const ThemeFile = Schema.Struct({
@@ -29,7 +19,6 @@ const ThemeFile = Schema.Struct({
 });
 
 const decodeFile = Schema.decodeUnknownResult(ThemeFile);
-const decodeSyntaxColor = Schema.decodeUnknownOption(SyntaxColor);
 
 /** `Catppuccin Mocha` -> `catppuccin-mocha`, the form theme names take everywhere else. */
 const slug = (name: string) =>
@@ -48,15 +37,33 @@ const parseJson = (text: string): Result.Result<unknown, string> => {
   }
 };
 
-/** The scopes with a color; a scope this cannot read is skipped, never the whole map. */
-const syntaxColors = (syntax: Schema.Json | undefined) =>
+/**
+ * Each scope's color and font settings. Zed files write `null` for an unset setting, and each field
+ * stands alone: a scope with only `font_style` still styles its tokens (the highlighter takes the
+ * color from the parent scope), and a font value stet cannot read costs only itself, never the color.
+ */
+const syntaxSettings = (syntax: Schema.Json | undefined) =>
   Object.fromEntries(
     Object.entries(isJsonObject(syntax) ? syntax : {}).flatMap(
-      ([scope, value]) => {
-        const decoded = Option.getOrUndefined(decodeSyntaxColor(value));
-        const color = Predicate.isString(decoded) ? decoded : decoded?.color;
+      // Annotated: `flatMap` infers a union of the branch tuples, which `fromEntries` rejects.
+      ([scope, value]): [string, SyntaxStyle][] => {
+        if (Predicate.isString(value)) {
+          return [[scope, value]];
+        }
 
-        return Predicate.isString(color) ? [[scope, color]] : [];
+        if (!isJsonObject(value)) {
+          return [];
+        }
+
+        const { color, font_style: fontStyle, font_weight: fontWeight } = value;
+
+        const setting = {
+          ...(Predicate.isString(color) && { color }),
+          ...(Predicate.isString(fontStyle) && { font_style: fontStyle }),
+          ...(Predicate.isNumber(fontWeight) && { font_weight: fontWeight }),
+        };
+
+        return Object.keys(setting).length === 0 ? [] : [[scope, setting]];
       }
     )
   );
@@ -88,7 +95,7 @@ export const parseThemeFile = (text: string) =>
                 Predicate.isString(value)
               )
             ),
-            syntax: syntaxColors(style.syntax),
+            syntax: syntaxSettings(style.syntax),
           },
         },
       ])

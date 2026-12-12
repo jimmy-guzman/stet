@@ -35,9 +35,7 @@ export const FileLive = Layer.effect(
               Effect.map((result) =>
                 classifyFileBytes(result.stdoutBytes, options)
               ),
-              Effect.catch(() =>
-                Effect.succeed<FileContent>({ kind: "missing" })
-              )
+              Effect.orElseSucceed((): FileContent => ({ kind: "missing" }))
             ),
     };
   })

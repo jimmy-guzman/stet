@@ -93,7 +93,7 @@ Not every gap is a page. Per the self-explaining-interface standard above, a gap
 
 ## Verification
 
-- `bun run typecheck` (from `docs/`) runs `fumadocs-mdx && tsc --noEmit`. From the repo root, `bun run docs:check` runs `gen:keys --check` then the same, `bun run docs:build` is the `next build` smoke check, and full-repo format/lint (including `docs/`) is covered by the root `bun run check`.
+- `bun run typecheck` (from `docs/`) runs `tsc --noEmit`. From the repo root, `bun run docs:check` runs `gen:keys --check` then the same, `bun run docs:build` is the `next build` smoke check, and full-repo format/lint (including `docs/`) is covered by the root `bun run check`.
 - `bun install` at the repo root after any dependency or lockfile change (the workspace uses the hoisted linker).
 
 <!-- BEGIN:nextjs-agent-rules -->

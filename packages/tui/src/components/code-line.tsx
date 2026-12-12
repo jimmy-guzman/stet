@@ -17,9 +17,10 @@ export const CodeLine = (props: { spans: () => RenderSpan[] }) => {
     }
 
     ref.content = new StyledText(
-      props
-        .spans()
-        .map((span) => fg(span.fg ?? theme.colors.text.primary)(span.text))
+      props.spans().map((span) => ({
+        ...fg(span.fg ?? theme.colors.text.primary)(span.text),
+        attributes: span.attributes,
+      }))
     );
   });
 

@@ -94,7 +94,10 @@ const StyledLine = (props: {
 
     ref.content = new StyledText(
       spans.map((part) => {
-        const chunk = fg(part.fg ?? theme.colors.text.primary)(part.text);
+        const chunk = {
+          ...fg(part.fg ?? theme.colors.text.primary)(part.text),
+          attributes: part.attributes,
+        };
 
         if (part.highlight === true) {
           return bg(theme.colors.selection.bg)(chunk);

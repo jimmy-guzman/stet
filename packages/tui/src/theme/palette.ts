@@ -129,7 +129,9 @@ export const paletteTheme = (
         comment: syntax.comment,
         constant: syntax.number,
         constructor: syntax.type,
-        emphasis: palette.foreground,
+        // Markdown's own emphasis, so `*text*` and `**text**` read as written; code stays upright.
+        emphasis: { color: palette.foreground, font_style: "italic" },
+        "emphasis.strong": { color: palette.foreground, font_weight: 700 },
         function: syntax.function,
         keyword: syntax.keyword,
         "keyword.control": syntax.keywordControl,

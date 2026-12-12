@@ -1,3 +1,4 @@
+import { createTextAttributes } from "@opentui/core";
 import {
   columnCells,
   getSharedHighlighter,
@@ -170,6 +171,11 @@ const fingerprint = (input: RenderInput) =>
 export const languageForPath = (path: string) =>
   fileSupportForPath(path).syntax;
 
+// A token's `fontStyle` is Shiki's flags (italic 1, bold 2, underline 4, strikethrough 8): the same
+// Font style the diff's CSS carries, so a search excerpt and its diff line agree.
+const hasFontFlag = (flags: number, flag: number) =>
+  Math.floor(flags / flag) % 2 === 1;
+
 /**
  * Highlight a standalone code snippet (a search excerpt) into per-line spans, reusing the diff's
  * shared highlighter and active theme so the colors match. Never rejects: an unknown language or
@@ -184,7 +190,20 @@ export const highlightSnippet = async (
     const { tokens } = hl.codeToTokens(code, { lang, theme: themeName });
 
     return tokens.map((line) =>
-      line.map((token) => ({ fg: token.color, text: token.content }))
+      line.map((token) => {
+        const flags = token.fontStyle ?? 0;
+
+        const attributes = createTextAttributes({
+          bold: hasFontFlag(flags, 2),
+          italic: hasFontFlag(flags, 1),
+          strikethrough: hasFontFlag(flags, 8),
+          underline: hasFontFlag(flags, 4),
+        });
+
+        return attributes === 0
+          ? { fg: token.color, text: token.content }
+          : { attributes, fg: token.color, text: token.content };
+      })
     );
   } catch {
     return code.split("\n").map((line) => [{ text: line }]);

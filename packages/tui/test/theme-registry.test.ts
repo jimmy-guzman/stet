@@ -91,10 +91,12 @@ describe("built-in icon colors", () => {
       "c",
       "codeowners",
       "cpp",
+      "csharp",
       "css",
       "csv",
       "database",
       "docker",
+      "elixir",
       "git",
       "go",
       "gradle",
@@ -503,6 +505,60 @@ describe("user themes", () => {
     );
   });
 
+  test("keeps a scope's font settings beside its color", () => {
+    const parsed = parseThemeFile(
+      JSON.stringify({
+        themes: [
+          {
+            appearance: "dark",
+            name: "Fonts",
+            style: {
+              "editor.background": "#000000",
+              syntax: {
+                comment: { color: "#888888", font_style: "italic" },
+                "emphasis.strong": { color: "#ffffff", font_weight: 700 },
+              },
+            },
+          },
+        ],
+      })
+    );
+
+    expect(
+      parsed._tag === "Success" ? parsed.success[0]?.[1].style.syntax : {}
+    ).toEqual({
+      comment: { color: "#888888", font_style: "italic" },
+      "emphasis.strong": { color: "#ffffff", font_weight: 700 },
+    });
+  });
+
+  test("keeps a font-only scope, and a color beside a font value it cannot read", () => {
+    const parsed = parseThemeFile(
+      JSON.stringify({
+        themes: [
+          {
+            appearance: "dark",
+            name: "Partial",
+            style: {
+              "editor.background": "#000000",
+              syntax: {
+                emphasis: { font_style: "italic" },
+                keyword: { color: "#ff0000", font_weight: "bold" },
+              },
+            },
+          },
+        ],
+      })
+    );
+
+    expect(
+      parsed._tag === "Success" ? parsed.success[0]?.[1].style.syntax : {}
+    ).toEqual({
+      emphasis: { font_style: "italic" },
+      keyword: { color: "#ff0000" },
+    });
+  });
+
   test("keeps code colors from scopes that write null font settings", () => {
     const parsed = parseThemeFile(
       JSON.stringify({
@@ -529,7 +585,7 @@ describe("user themes", () => {
 
     expect(
       parsed._tag === "Success" ? parsed.success[0]?.[1].style.syntax : {}
-    ).toEqual({ comment: "#888888" });
+    ).toEqual({ comment: { color: "#888888" } });
   });
 
   test("an unreadable theme file is an issue, never a failed startup", async () => {

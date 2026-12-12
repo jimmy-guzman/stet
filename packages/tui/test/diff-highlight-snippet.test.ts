@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import { TextAttributes } from "@opentui/core";
+
 import { highlightSnippet } from "@/diff/engine";
 
 // The test preload initializes the shared highlighter and the active theme, so a
@@ -46,4 +48,18 @@ test("highlightSnippet colors code with the active theme's syntax colors", async
   expect(colorOf("import")).toBe("#c79ef7");
   expect(colorOf('"y"')).toBe("#91d39f");
   expect(colorOf("// note")).toBe("#707274");
+});
+
+test("highlightSnippet carries markdown emphasis as bold and italic", async () => {
+  const [line] = await highlightSnippet(
+    "plain **strong** and _soft_",
+    "markdown"
+  );
+
+  const attributesOf = (text: string) =>
+    line?.find((span) => span.text === text)?.attributes;
+
+  expect(attributesOf("**strong**")).toBe(TextAttributes.BOLD);
+  expect(attributesOf("_soft_")).toBe(TextAttributes.ITALIC);
+  expect(attributesOf("plain ")).toBeUndefined();
 });

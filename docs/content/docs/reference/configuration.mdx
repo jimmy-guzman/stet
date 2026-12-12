@@ -121,7 +121,7 @@ A theme supplies only a palette. stet makes each UI color from that palette, as 
 - File icons use the terminal hue that suits each file type.
 - The accent is the `text.accent` of the theme, or its magenta if it has no accent.
 
-Code colors come from the `syntax` of the theme, so code and the UI always agree.
+Code colors come from the `syntax` of the theme, so code and the UI always agree. A scope's `font_style` and `font_weight` show as italic and bold, so a theme with italic comments shows them in stet too. Every built-in theme shows Markdown emphasis in italic and bold.
 
 To add your own theme, put a [Zed theme](https://zed.dev/docs/extensions/themes) file in `~/.config/stet/themes/`. If `$XDG_CONFIG_HOME` is set, the folder is under it. stet lists each theme in the file by its name, in lowercase with dashes. For example, `My Ocean` becomes `my-ocean`. A theme with the name of a built-in theme replaces it.
 

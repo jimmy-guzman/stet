@@ -1,19 +1,7 @@
-import { defineConfig, defineDocs } from "fumadocs-mdx/config";
+import { defineConfig } from "fumadocs-mdx/config";
 
 import { stetDark, stetLight } from "./lib/code-theme";
 import { remarkAbsoluteImages } from "./lib/llm-image";
-
-export const docs = defineDocs({
-  dir: "content/docs",
-  docs: {
-    postprocess: {
-      // The default output for a collection renders components through `renderToMarkdown`,
-      // which names each one after its minified function (`<Component>`, `<l>`). The string
-      // output keeps each component as its authored JSX.
-      includeProcessedMarkdown: { output: "string" },
-    },
-  },
-});
 
 export default defineConfig({
   mdxOptions: {

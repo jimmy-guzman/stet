@@ -151,7 +151,7 @@ try {
   const configRuntime = ManagedRuntime.make(ConfigLive);
 
   const { config, issues: configIssues } = await configRuntime.runPromise(
-    Config.pipe(Effect.flatMap((service) => service.load()))
+    Config.pipe(Effect.flatMap((service) => service.load))
   );
 
   await configRuntime.dispose();

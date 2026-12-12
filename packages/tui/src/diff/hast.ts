@@ -1,8 +1,9 @@
+import { createTextAttributes } from "@opentui/core";
 import type { RenderDiffFilesResult } from "@pierre/diffs";
 import { Predicate } from "effect";
 
 // Flattens the per-line HAST that `@pierre/diffs` emits (one <div> per line,
-// Children are <span style="color:#rrggbb">text</span>) into terminal-ready
+// Children are <span style="color:#rrggbb;font-style:italic">text</span>) into terminal-ready
 // Spans. `@pierre/diffs` renders for the DOM; this is the piece it cannot give
 // Us. The node type comes from the library's own result, so no `hast` or DOM
 // Dependency is needed.
@@ -12,6 +13,8 @@ type HastNode = RenderDiffFilesResult["additionLines"][number];
 export interface RenderSpan {
   text: string;
   fg?: string;
+  /** The theme's font style as OpenTUI `TextAttributes` bits (bold, italic, underline, strikethrough). */
+  attributes?: number;
   /** Inside a changed word run of a paired removed/added line (the library's `data-diff-span`). */
   changed?: true;
 }
@@ -20,6 +23,15 @@ type SpanStyle = Omit<RenderSpan, "text">;
 
 const colorFromStyle = (style: string) =>
   /color:\s*(?<color>#[0-9a-fA-F]{3,8}|[a-zA-Z]+)/u.exec(style)?.groups?.color;
+
+// A theme's `font_style`/`font_weight` (italic comments, bold markdown) arrives as CSS beside the color.
+const attributesFromStyle = (style: string) =>
+  createTextAttributes({
+    bold: /font-weight:\s*(?:bold|[6-9]00)/u.test(style),
+    italic: /font-style:\s*italic/u.test(style),
+    strikethrough: /text-decoration:[^;]*line-through/u.test(style),
+    underline: /text-decoration:[^;]*underline/u.test(style),
+  });
 
 const walk = (node: HastNode, inherited: SpanStyle, out: RenderSpan[]) => {
   if (node.type === "text") {
@@ -37,11 +49,18 @@ const walk = (node: HastNode, inherited: SpanStyle, out: RenderSpan[]) => {
   const { style } = node.properties;
   const color = Predicate.isString(style) ? colorFromStyle(style) : undefined;
   const fg = color ?? inherited.fg;
+  const own = Predicate.isString(style) ? attributesFromStyle(style) : 0;
+  // A token span carries its whole style, so its own font style replaces an ancestor's.
+  const attributes = own === 0 ? (inherited.attributes ?? 0) : own;
 
   const next: SpanStyle = {};
 
   if (fg !== undefined) {
     next.fg = fg;
+  }
+
+  if (attributes !== 0) {
+    next.attributes = attributes;
   }
 
   if (inherited.changed === true || "data-diff-span" in node.properties) {

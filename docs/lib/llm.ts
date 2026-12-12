@@ -1,13 +1,12 @@
 /**
  * Markdown rendition of a docs page, served to agents through `/llms-full.txt` and the per-page
- * `.md`/`.mdx` routes. `getText("processed")` is only populated because `source.config.ts` enables
- * `postprocess.includeProcessedMarkdown`; without it the pages compile to JSX with no markdown
- * left.
+ * `.md`/`.mdx` routes. `getText("processed")` reads the markdown a collection exports through
+ * `postprocess.includeProcessedMarkdown`, which is on by default and configured in `lib/source.ts`.
  *
  * Unlike `releases.ts`/`version.ts`, this flow has no safe fallback. Every failure it wraps is a
- * defect in the content or the config (that misconfiguration, or a page whose compiled module fails
- * to load), never a transient outage, so the build should fail rather than quietly publish empty
- * pages.
+ * defect in the content or the config (that option turned off, or a page whose compiled module
+ * fails to load), never a transient outage, so the build should fail rather than quietly publish
+ * empty pages.
  */
 
 import type { InferPageType } from "fumadocs-core/source";

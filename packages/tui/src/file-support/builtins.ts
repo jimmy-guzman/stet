@@ -5,6 +5,8 @@ export const builtinIcons = new Map<string, string>([
   ["archive", "\u{F1C6}"],
   ["c", "\u{E61E}"],
   ["cpp", "\u{E61D}"],
+  ["csharp", "\u{E648}"],
+  ["elixir", "\u{E62D}"],
   ["font", "\u{F031}"],
   ["graphql", "\u{E7F4}"],
   ["sass", "\u{E74B}"],

@@ -1,13 +1,13 @@
 # Agent instructions
 
-`docs/` is the stet documentation site: Fumadocs v16 on Next.js (App Router, Turbopack), a standalone Bun workspace (`@stet/docs`) deployed to Vercel with the root directory set to `docs`. Release-please does not track this workspace, so docs-only changes never cut a CLI release.
+`docs/` is the stet documentation site: Fumadocs v17 on Next.js (App Router, Turbopack), a standalone Bun workspace (`@stet/docs`) deployed to Vercel with the root directory set to `docs`. Release-please does not track this workspace, so docs-only changes never cut a CLI release.
 
 The site deploys from `main` on every push while the CLI release is gated to `packages/tui`, so the docs track `main` and can run ahead of the published version. That drift is stated, not hidden: the version-facing truth lives in release-derived surfaces (the nav version badge from `lib/version.ts`, and the Releases-API changelog), and a development-version banner on the docs pages (`components/dev-banner.tsx`, mounted in `app/docs/layout.tsx`) says so and links to the changelog. The deploy is deliberately not gated to releases, since those release-derived surfaces already carry the released version.
 
 ## Stack
 
 - Bun for scripts and dependencies; pin every dependency to an exact version (no `^`/`~`), matching the rest of the repo.
-- Fumadocs (`fumadocs-core`, `fumadocs-ui`, `fumadocs-mdx`) with `createMDX()` wired in `next.config.mjs`. Code blocks use stet's own Shiki themes from `lib/code-theme.ts`, set in `source.config.ts`.
+- Fumadocs (`fumadocs-core`, `fumadocs-ui`, `fumadocs-mdx`) with `createMDX()` wired in `next.config.mjs`. Code blocks are highlighted with `@pierre/highlights`, as in the TUI, and use stet's own Zed-format themes from `lib/code-theme.ts`, set in `source.config.ts`.
 - Tailwind v4 via `@tailwindcss/postcss`. Use Fumadocs theme tokens (`fd-*` classes: `text-fd-muted-foreground`, `border-fd-border`, `bg-fd-background`, and so on), never hardcoded colors.
 - Lint and format are oxlint and oxfmt, same as the TUI, run from the repo root rather than from within `docs/`. No ESLint or Prettier.
 - Async IO (server-side data fetching in `lib/`) is plain async/await: `fetch` with `next.revalidate` and `AbortSignal.timeout`, with failure collapsed to a safe fallback in a try/catch at the exported function (`lib/releases.ts` returns `[]`, `lib/version.ts` returns `undefined`).

@@ -29,11 +29,11 @@
     "fix": "bun --bun x ultracite fix"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.77.1",
-    "knip": "6.55.0",
-    "lefthook": "2.3.2",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.96.0",
+    "@effect/tsgo": "0.78.0",
+    "knip": "6.56.0",
+    "lefthook": "2.3.3",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.0.2009",
     "ultracite": "8.3.2"
   }

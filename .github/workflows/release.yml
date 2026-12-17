@@ -31,7 +31,7 @@ jobs:
       released: ${{ steps.release.outputs.releases_created }}
       tag_name: ${{ steps.release.outputs['packages/tui--tag_name'] }}
     steps:
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         with:
           config-file: release-please-config.json
@@ -63,7 +63,7 @@ jobs:
       TAG: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
     steps:
       # Build the tagged tree, so the assets can never come from a later commit.
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false
@@ -86,7 +86,7 @@ jobs:
       # dependency code runs under id-token). Same-run artifact, so it needs no token, and
       # retention is short because it exists only to cross the job boundary.
       - name: upload build output
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist
@@ -108,24 +108,26 @@ jobs:
       TAG: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
     steps:
       - name: download build output
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
       # OIDC trusted publishing via pnpm: `id-token: write` above lets the registry mint a
       # short-lived token per run, so no NPM_TOKEN is needed. We publish with pnpm, not npm:
-      # npm never performs the OIDC exchange here (it uses the placeholder `_authToken`
-      # actions/setup-node writes and fails with 404/ENEEDAUTH, actions/setup-node#1551),
-      # whereas pnpm's publish does the exchange. pnpm's version is pinned explicitly because
+      # npm failed here with 404/ENEEDAUTH (#355, #356, #357), but every npm attempt ran before
+      # the packages' trusted publishers worked on npmjs.com (pnpm failed then too), so whether
+      # npm does the exchange here is untested. pnpm's "Failed to replace env in config:
+      # ${NODE_AUTH_TOKEN}" warning is expected: setup-node's .npmrc names the variable, and
+      # since v7 nothing sets it. pnpm's version is pinned explicitly because
       # this repo has no packageManager field. node 24.18.1 is just the toolchain; registry-url
       # points at npmjs.org (required for the OIDC exchange); package-manager-cache is off
       # since deps are installed with bun, not npm. Provenance is requested explicitly with
       # `--provenance` below (pnpm does not auto-enable it the way npm does under OIDC) and
       # requires the generated package.json `repository` to match.
-      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.18.0
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.18.1
           registry-url: https://registry.npmjs.org
@@ -202,7 +204,7 @@ jobs:
     env:
       TAG: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false

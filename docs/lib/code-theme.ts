@@ -1,10 +1,9 @@
 /**
- * Shiki themes for docs code blocks, mapped onto stet's own syntax palette so highlighted code
- * reads identically to the TUI. The token hexes are ported self-contained from `src/theme/dark.ts` /
- * `src/theme/light.ts`, and which token colors which construct follows `src/theme/syntax.ts`
- * (the TUI's `Theme.syntax` mapping, written as Zed scopes there); the docs keep their own TextMate
- * scopes because Fumadocs code blocks still highlight with Shiki. Keep in sync with those files;
- * this is a deliberate duplication so the docs build never reaches outside `docs/`.
+ * Zed-format themes for docs code blocks, so highlighted code reads identically to the TUI: both
+ * highlight with `@pierre/highlights`. The token hexes are copied from `stetDark`/`stetLight` in
+ * `packages/tui/src/theme/builtins.ts`, and which token colors which scope from `paletteTheme` in
+ * `packages/tui/src/theme/palette.ts`. Keep in sync with those files; this is a deliberate
+ * duplication so the docs build never reaches outside `docs/`.
  */
 interface Tokens {
   bg: string;
@@ -23,111 +22,42 @@ interface Tokens {
   type: string;
 }
 
-const buildTheme = (name: string, type: "dark" | "light", t: Tokens) => ({
+const buildTheme = (name: string, appearance: "dark" | "light", t: Tokens) => ({
+  appearance,
   name,
-  type,
-  bg: t.bg,
-  fg: t.fg,
-  settings: [
-    {
-      scope: ["comment"],
-      settings: { fontStyle: "italic", foreground: t.comment },
+  style: {
+    "editor.background": t.bg,
+    "editor.foreground": t.fg,
+    syntax: {
+      attribute: t.type,
+      boolean: t.number,
+      comment: t.comment,
+      constant: t.number,
+      constructor: t.type,
+      emphasis: { color: t.fg, font_style: "italic" as const },
+      "emphasis.strong": { color: t.fg, font_weight: 700 },
+      function: t.function,
+      keyword: t.keyword,
+      "keyword.control": t.keywordControl,
+      "keyword.import": t.keywordImport,
+      "keyword.operator": t.operator,
+      label: t.member,
+      link_uri: t.function,
+      namespace: t.member,
+      number: t.number,
+      operator: t.operator,
+      property: t.member,
+      punctuation: t.punctuation,
+      string: t.string,
+      "string.escape": t.operator,
+      "string.regex": t.operator,
+      tag: t.tag,
+      "text.literal": t.string,
+      title: t.keyword,
+      type: t.type,
+      variable: t.fg,
     },
-    {
-      scope: [
-        "keyword",
-        "storage",
-        "storage.type",
-        "storage.modifier",
-        "keyword.control",
-      ],
-      settings: { fontStyle: "bold", foreground: t.keyword },
-    },
-    {
-      scope: [
-        "keyword.control.import",
-        "keyword.control.export",
-        "keyword.control.from",
-        "keyword.control.default",
-      ],
-      settings: { fontStyle: "bold", foreground: t.keywordImport },
-    },
-    {
-      scope: ["keyword.control.flow", "storage.modifier.async"],
-      settings: { fontStyle: "bold", foreground: t.keywordControl },
-    },
-    {
-      scope: ["keyword.operator", "punctuation.accessor", "operator"],
-      settings: { foreground: t.operator },
-    },
-    {
-      scope: ["string", "string.quoted", "string.template"],
-      settings: { foreground: t.string },
-    },
-    {
-      scope: ["constant.character.escape", "string.regexp"],
-      settings: { foreground: t.operator },
-    },
-    { scope: ["constant.numeric"], settings: { foreground: t.number } },
-    {
-      scope: ["constant.language"],
-      settings: { fontStyle: "bold", foreground: t.number },
-    },
-    {
-      scope: ["constant", "support.constant", "variable.other.constant"],
-      settings: { foreground: t.number },
-    },
-    {
-      scope: [
-        "entity.name.function",
-        "support.function",
-        "meta.function-call.generic",
-      ],
-      settings: { foreground: t.function },
-    },
-    {
-      scope: [
-        "entity.name.type",
-        "support.type",
-        "support.class",
-        "entity.name.class",
-      ],
-      settings: { foreground: t.type },
-    },
-    {
-      scope: [
-        "variable.other.property",
-        "meta.object-literal.key",
-        "support.variable",
-      ],
-      settings: { foreground: t.member },
-    },
-    {
-      scope: ["entity.name.namespace", "entity.name.label"],
-      settings: { foreground: t.member },
-    },
-    { scope: ["entity.name.tag"], settings: { foreground: t.tag } },
-    {
-      scope: ["entity.other.attribute-name"],
-      settings: { fontStyle: "italic", foreground: t.type },
-    },
-    { scope: ["variable"], settings: { foreground: t.fg } },
-    { scope: ["punctuation"], settings: { foreground: t.punctuation } },
-    {
-      scope: ["markup.heading"],
-      settings: { fontStyle: "bold", foreground: t.keyword },
-    },
-    { scope: ["markup.bold"], settings: { fontStyle: "bold" } },
-    { scope: ["markup.italic"], settings: { fontStyle: "italic" } },
-    {
-      scope: ["markup.inline.raw", "markup.raw"],
-      settings: { foreground: t.string },
-    },
-    {
-      scope: ["markup.underline.link"],
-      settings: { fontStyle: "underline", foreground: t.function },
-    },
-  ],
+  },
 });
 
 export const stetDark = buildTheme("stet-dark", "dark", {

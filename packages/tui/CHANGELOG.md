@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.5](https://github.com/jimmy-guzman/stet/compare/stet-v0.13.4...stet-v0.13.5) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** 🐛 bump opentui, next & fumadocs 17 ([#425](https://github.com/jimmy-guzman/stet/issues/425)) ([f83fc46](https://github.com/jimmy-guzman/stet/commit/f83fc4638b45d0fe577ef14798e6a729149c2698))
+* **deps:** 🐛 bump opentui, trees & typescript 7.1 ([#427](https://github.com/jimmy-guzman/stet/issues/427)) ([10807aa](https://github.com/jimmy-guzman/stet/commit/10807aa7045b4bbcf6f92cee5df0240863484a15))
+
 ## [0.13.4](https://github.com/jimmy-guzman/stet/compare/stet-v0.13.3...stet-v0.13.4) (2026-12-12)
 
 

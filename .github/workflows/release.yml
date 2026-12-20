@@ -112,21 +112,13 @@ jobs:
         with:
           name: dist
           path: dist
-      # OIDC trusted publishing via pnpm: `id-token: write` above lets the registry mint a
-      # short-lived token per run, so no NPM_TOKEN is needed. We publish with pnpm, not npm:
-      # npm failed here with 404/ENEEDAUTH (#355, #356, #357), but every npm attempt ran before
-      # the packages' trusted publishers worked on npmjs.com (pnpm failed then too), so whether
-      # npm does the exchange here is untested. pnpm's "Failed to replace env in config:
-      # ${NODE_AUTH_TOKEN}" warning is expected: setup-node's .npmrc names the variable, and
-      # since v7 nothing sets it. pnpm's version is pinned explicitly because
-      # this repo has no packageManager field. node 24.18.1 is just the toolchain; registry-url
-      # points at npmjs.org (required for the OIDC exchange); package-manager-cache is off
-      # since deps are installed with bun, not npm. Provenance is requested explicitly with
-      # `--provenance` below (pnpm does not auto-enable it the way npm does under OIDC) and
-      # requires the generated package.json `repository` to match.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 11.18.0
+      # OIDC trusted publishing: `id-token: write` above lets the registry mint a short-lived
+      # token per run, so no NPM_TOKEN is needed. Trusted publishing needs npm 11.5.1 or later;
+      # node 24.18.1 ships npm 11.16.0. registry-url points at npmjs.org (required for the OIDC
+      # exchange); package-manager-cache is off since deps are installed with bun, not npm.
+      # `--provenance` below requires the generated package.json `repository` to match.
+      # npm, not pnpm: the npm failures in #355-#357 all ran before the packages' trusted
+      # publishers worked on npmjs.com, and pnpm was a third-party action under id-token.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.18.1
@@ -135,8 +127,7 @@ jobs:
       # --ignore-scripts: these package.json files come from the build job's artifact, so a
       # publish lifecycle script in one would be build-influenced code running under id-token,
       # the exact vector this split closes. The generated manifests declare none, so nothing
-      # that should run is suppressed. --no-git-checks: dist/ is not a git checkout, so skip
-      # pnpm's clean-tree/branch guards. `npm view` is an anonymous read, so it stays.
+      # that should run is suppressed. `npm view` is an anonymous read.
       # npm can hold an accepted version in automated review ("Validating" on npmjs.com) where
       # `npm view` still 404s: 0.12.0's stet-linux-arm64 sat there ~26 min. Publishing it again
       # then fails with 409 "previously staged version", which means npm already has it, so a
@@ -150,7 +141,7 @@ jobs:
               version=$(jq -r .version package.json)
               if npm view "$name@$version" version >/dev/null 2>&1; then
                 echo "skipping $name@$version (already published)"
-              elif ! out=$(pnpm publish --access public --no-git-checks --ignore-scripts --provenance 2>&1); then
+              elif ! out=$(npm publish --access public --ignore-scripts --provenance 2>&1); then
                 echo "$out"
                 grep -q 'previously staged version' <<<"$out" || exit 1
                 echo "skipping $name@$version (already staged, in npm's review)"
@@ -175,7 +166,7 @@ jobs:
           fi
           version="${TAG#stet-v}"
           # npm finalizes an OIDC publish asynchronously: 0.11.0 became resolvable 2 to 4.5 min
-          # after pnpm reported success, so a short per-package retry failed a release that landed.
+          # after the publish reported success, so a short per-package retry failed a release that landed.
           # The deadline bounds retries, not checks: every package gets one look even past it,
           # since failing a package unseen would fail a release that landed. npm's review can outlast
           # the deadline; once the version shows as published, rerunning the failed job turns it green.

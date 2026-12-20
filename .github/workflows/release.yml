@@ -113,12 +113,13 @@ jobs:
           name: dist
           path: dist
       # OIDC trusted publishing: `id-token: write` above lets the registry mint a short-lived
-      # token per run, so no NPM_TOKEN is needed. Trusted publishing needs npm 11.5.1 or later;
-      # node 24.18.1 ships npm 11.16.0. registry-url points at npmjs.org (required for the OIDC
-      # exchange); package-manager-cache is off since deps are installed with bun, not npm.
-      # `--provenance` below requires the generated package.json `repository` to match.
-      # npm, not pnpm: the npm failures in #355-#357 all ran before the packages' trusted
-      # publishers worked on npmjs.com, and pnpm was a third-party action under id-token.
+      # token per run, so no `NPM_TOKEN` is needed. Trusted publishing needs `npm` 11.5.1 or
+      # later; node 24.18.1 ships `npm` 11.16.0. `registry-url` points at npmjs.org (required for
+      # the OIDC exchange); `package-manager-cache` is off since deps are installed with `bun`,
+      # not `npm`. `--provenance` below requires the generated `package.json` `repository` to
+      # match. `npm`, not `pnpm`: the `npm publish` failures in #355-#357 all ran before the
+      # packages' trusted publishers worked on npmjs.com, and `pnpm/action-setup` was a
+      # third-party action under `id-token`.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.18.1

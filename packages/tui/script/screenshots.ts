@@ -291,6 +291,26 @@ const screens = [
   },
   {
     /**
+     * Render the README and scroll a page, past the long list at its top, so headings, prose, a
+     * code block, and links share the frame.
+     */
+    name: "markdown-preview",
+    steps: [
+      "Ctrl+P",
+      'Type "README.md"',
+      "Sleep 500ms",
+      "Enter",
+      "Sleep 1500ms",
+      'Type "p"',
+      "Sleep 1s",
+      "Ctrl+D",
+      "Sleep 300ms",
+      "Ctrl+D",
+      "Sleep 1200ms",
+    ].join("\n"),
+  },
+  {
+    /**
      * Open the planted demo image. The viewer draws it above its metadata (type, dimensions, size)
      * and the open-externally affordance instead of a blank diff pane. The image is untracked, so
      * it reads as an added binary.

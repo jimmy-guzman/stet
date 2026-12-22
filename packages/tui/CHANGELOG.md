@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.6](https://github.com/jimmy-guzman/stet/compare/stet-v0.13.5...stet-v0.13.6) (2026-12-22)
+
+
+### Features
+
+* **viewer:** ✨ preview Markdown files with p ([#429](https://github.com/jimmy-guzman/stet/issues/429)) ([0fc4428](https://github.com/jimmy-guzman/stet/commit/0fc4428544bc7b5504b2ebbaa23e00e300d5d80f))
+
 ## [0.13.5](https://github.com/jimmy-guzman/stet/compare/stet-v0.13.4...stet-v0.13.5) (2026-12-19)
 
 

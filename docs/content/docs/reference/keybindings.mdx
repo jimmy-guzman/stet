@@ -28,6 +28,7 @@ You can do everything in stet with the keyboard. Press `?` to see shortcuts for 
 | `/` | find in the viewer; n/N cycle matches, esc clears | `find` |
 | `ctrl-f` | search file contents | `search` |
 | `v` | toggle diff ↔ full file view for a changed file | `toggle-view` |
+| `p` | toggle source ↔ preview for a Markdown file | `toggle-preview` |
 | `z` | fold / unfold the region at the caret | `fold` |
 | `x` | toggle long-line wrap in the viewer | `toggle-wrap` |
 | `f` | load full content when truncated | `load-full` |
@@ -112,13 +113,13 @@ You can also use the mouse:
 - Move the pointer over a list in an overlay to move its highlight. In the theme switcher, this previews the theme live.
 - Click outside an overlay to close it. The theme switcher then goes back to the theme you had before. The quit confirmation stays open until you answer it.
 - Click a pane to focus it. The wheel scrolls the pane under the pointer. In the viewer, `Shift` and the wheel scroll long lines sideways.
-- Drag the scrollbar of the tree or of the search results to scroll it.
+- Drag the scrollbar of the tree, the search results, or the Markdown preview to scroll it.
 - Drag the divider between the tree and the viewer to resize the tree. Double-click it to reset the size.
 - In Git sessions, click the repository or branch in the header to open the worktree picker. Click the scope, or a commit's subject, to open the scope picker. Click the changed count to toggle the changes-only filter.
 - Click a hint in the status bar to do what it names, such as `? help`. Click the recent file to open it.
-- Click the viewer's line counts (`+12 -3`) to switch between the diff and the full file.
+- Click the viewer's line counts (`+12 -3`) to switch between the diff and the full file. Click `preview` to go back to the source of a Markdown file.
 - Use the back and forward side buttons of your mouse to move through the viewer history, as `<` and `>` do.
-- Right-click a tree row, viewer line, search result, or binary preview to open its context menu. The menu lists the actions that apply there. `Shift+F10` opens the same menu on the focused pane. While a menu is open, a click anywhere else only closes it.
+- Right-click a tree row, viewer line, search result, or preview to open its context menu. The menu lists the actions that apply there. `Shift+F10` opens the same menu on the focused pane. While a menu is open, a click anywhere else only closes it.
 
 The pointer shape shows what a press does. It is a hand over things you can click, a text cursor over text you can select, and a resize cursor over the divider. Rows that you can click also highlight under the pointer. A scrollbar brightens under the pointer and while you drag it. Your terminal must support pointer shapes (OSC 22) for the shape to change.
 

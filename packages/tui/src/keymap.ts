@@ -66,12 +66,6 @@ const runBindings =
 
 const fileViewShowing = () => state.mainView() === "file";
 
-const caretLineNumber = () => {
-  const line = state.navigableLines()[state.cursorIndex()];
-
-  return line?.newLine ?? line?.oldLine;
-};
-
 // Ctrl-c stays hardcoded ahead of everything: the deliberate, documented
 // Escape hatch must survive any rebinding.
 const handleCtrlC: KeyStep = ({ key, host }) => {
@@ -650,6 +644,17 @@ const leadingGlobalBindings: readonly Binding[] = [
       // Solid mounts and focuses the find input within this same key event, so
       // Without preventDefault a printable triggering key would be typed into it.
       key.preventDefault();
+
+      // Find matches source lines, so it opens over the source.
+      if (state.previewing()) {
+        if (state.selectedFile() === undefined || state.fileView()) {
+          state.toggleMarkdownPreview();
+        } else {
+          // A diff hides unchanged lines that the preview showed, so open the full file.
+          state.toggleFileView();
+        }
+      }
+
       state.resetFind();
       state.setFindOpen(true);
       state.setFocusedPane("diff");
@@ -778,7 +783,7 @@ const globalBindings: readonly Binding[] = [
       state.setOverflow(wrapping ? "scroll" : "wrap");
       state.notify(wrapping ? "wrap off" : "wrap on");
     },
-    when: fileViewShowing,
+    when: () => fileViewShowing() && !state.previewing(),
   },
   {
     id: "latest-file",
@@ -831,6 +836,12 @@ const handleSelectedFile = (
     return true;
   }
 
+  if (pressed("toggle-preview")) {
+    state.toggleMarkdownPreview();
+
+    return true;
+  }
+
   if (pressed("load-full")) {
     state.loadFullContent();
 
@@ -838,7 +849,7 @@ const handleSelectedFile = (
   }
 
   if (pressed("open-editor")) {
-    void host.openInEditor(selectedPath, caretLineNumber(), "terminal");
+    void host.openInEditor(selectedPath, state.cursorLineNumber(), "terminal");
 
     return true;
   }
@@ -853,7 +864,7 @@ const handleSelectedFile = (
   }
 
   if (pressed("open-ide")) {
-    void host.openInEditor(selectedPath, caretLineNumber(), "ide");
+    void host.openInEditor(selectedPath, state.cursorLineNumber(), "ide");
 
     return true;
   }
@@ -1016,13 +1027,53 @@ const diffBindings: readonly Binding[] = [
   },
 ];
 
+// The Markdown preview has no caret, so the caret's moves scroll it instead.
+const previewBindings: readonly Binding[] = [
+  {
+    id: "cursor-down",
+    run: () => {
+      state.scrollPreview(1);
+    },
+  },
+  {
+    id: "cursor-up",
+    run: () => {
+      state.scrollPreview(-1);
+    },
+  },
+  {
+    id: "half-page-down",
+    run: () => {
+      state.scrollPreview(halfPage());
+    },
+  },
+  {
+    id: "half-page-up",
+    run: () => {
+      state.scrollPreview(-halfPage());
+    },
+  },
+  {
+    id: "first-line",
+    run: () => {
+      state.scrollPreview(Number.NEGATIVE_INFINITY);
+    },
+  },
+  {
+    id: "last-line",
+    run: () => {
+      state.scrollPreview(Number.POSITIVE_INFINITY);
+    },
+  },
+];
+
 /** The viewer pane's tail swallows every key that reaches it, bound or not. */
 const handleDiffPane: KeyStep = (ctx) => {
   if (state.focusedPane() !== "diff") {
     return false;
   }
 
-  runBindings(diffBindings)(ctx);
+  runBindings(state.previewing() ? previewBindings : diffBindings)(ctx);
 
   return true;
 };

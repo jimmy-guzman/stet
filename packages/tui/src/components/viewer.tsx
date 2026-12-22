@@ -26,6 +26,7 @@ import { ActionText } from "./action-text";
 import { BinaryPreview } from "./binary-preview";
 import { DiffView } from "./diff/diff-view";
 import { emptyStateTone } from "./focus-tone";
+import { MarkdownPreview } from "./markdown-preview";
 import {
   leftPress,
   openMenuAt,
@@ -69,11 +70,13 @@ const displayedFile = () => {
 };
 
 const titleStats = () =>
-  viewerStats(
-    displayedFile(),
-    state.diffView()?.showFileContent ?? false,
-    state.diffView()?.fileContent
-  );
+  state.markdownPreview() === undefined
+    ? viewerStats(
+        displayedFile(),
+        state.diffView()?.showFileContent ?? false,
+        state.diffView()?.fileContent
+      )
+    : "preview";
 
 // The stats never shrink, so the title side gets what they leave: the row's
 // Padding (2) plus one gap cell between the two sides. Truncating to this, rather
@@ -149,8 +152,8 @@ const onFindSubmit = () => {
   state.commitFind();
 };
 
-// A file shown as a preview (a binary's metadata, a placeholder line) has no caret for the viewer's
-// Menu to open on, so a right-click opens the file's own menu at the pointer.
+// A file shown as a preview (a binary's metadata, rendered Markdown, a placeholder line) has no
+// Caret for the viewer's menu to open on, so a right-click opens the file's own menu at the pointer.
 const onPreviewPress = (event: MouseEvent) => {
   openMenuAt(event, "preview", () => {
     state.setFocusedPane("diff");
@@ -427,10 +430,13 @@ export const Viewer = () => {
                   {truncateLeft(state.selectedPath() ?? "", titleBudget())}
                 </text>
                 {/* The stats name the view (`+A -D` a diff, `N lines` the file), so a click
-                    switches it, as `v` does, for a changed file, the only kind with both. */}
+                    switches it, as `v` does, for a changed file, the only kind with both. A
+                    preview names itself, and a click goes back to the source, as `p` does. */}
                 <Show
                   when={
-                    state.selectedFile() !== undefined && titleStats() !== ""
+                    titleStats() !== "" &&
+                    (state.selectedFile() !== undefined ||
+                      state.markdownPreview() !== undefined)
                   }
                   fallback={
                     <text fg={theme.colors.text.muted} flexShrink={0}>
@@ -441,7 +447,11 @@ export const Viewer = () => {
                   <ActionText
                     label={` ${titleStats()}`}
                     onPress={() => {
-                      state.toggleFileView();
+                      if (state.markdownPreview() === undefined) {
+                        state.toggleFileView();
+                      } else {
+                        state.toggleMarkdownPreview();
+                      }
                     }}
                   />
                 </Show>
@@ -568,7 +578,15 @@ export const Viewer = () => {
                     </box>
                   }
                 >
-                  <DiffView />
+                  <Show
+                    when={state.markdownPreview() !== undefined}
+                    fallback={<DiffView />}
+                  >
+                    <MarkdownPreview
+                      content={state.markdownPreview() ?? ""}
+                      onMouseDown={onPreviewPress}
+                    />
+                  </Show>
                 </Show>
               }
             >

@@ -152,6 +152,7 @@ interface CommandMenuGuard {
   focusedNodeId: string;
   sidebarScrollTop: number;
   cursorIndex: number;
+  previewScrollTop: number;
   scrollTop: number;
   scrollX: number;
   selection: Selection | undefined;
@@ -228,6 +229,7 @@ interface DiffSource {
   path: string;
   scope: DiffScope;
   showFile: boolean;
+  preview: boolean;
   full: boolean;
   inFolder: boolean;
   file: ChangedFile | undefined;
@@ -352,6 +354,12 @@ const loadDiffView = (
       }))
     )
   );
+};
+
+const isMarkdown = (path: string) => {
+  const language = languageForPath(path);
+
+  return language === "markdown" || language === "mdx";
 };
 
 // Case-insensitive subsequence test (cmdk-style): every query char appears in
@@ -608,6 +616,16 @@ const createState = () => {
   );
 
   const [fileView, setFileView] = tracked(false);
+
+  // The source location the Markdown preview was opened from, set only while it is up. The preview
+  // Has no caret, so this stands in for the live position: history records it, and leaving the
+  // Preview goes back to it. Moving to another location clears it, so another file always opens as
+  // Its source.
+  const [previewOrigin, setPreviewOrigin] = tracked<Location | undefined>(
+    undefined
+  );
+
+  const previewing = () => previewOrigin() !== undefined;
   const [fullContentPaths, setFullContentPaths] = tracked(new Set<string>());
   // Viewer folds/gaps for the current file (reset on file switch): a `Set` of folded
   // Fold-region keys and a `Set` of expanded gap keys, both feeding `collapsedRender`.
@@ -850,7 +868,7 @@ const createState = () => {
   const showFileContent = createMemo(
     () =>
       selectedPath() !== undefined &&
-      (selectedFile() === undefined || fileView())
+      (selectedFile() === undefined || fileView() || previewing())
   );
 
   const repoFiles = createMemo(() => gitModel().repoFiles);
@@ -1162,6 +1180,7 @@ const createState = () => {
       full: fullContentPaths().has(path),
       objectFormat: objectFormat(),
       path,
+      preview: previewing(),
       root: inFolder ? repoRoot() : gitModel().repoRoot,
       scope: scope(),
       showFile: showFileContent(),
@@ -1676,13 +1695,8 @@ const createState = () => {
   // Fold by structure: markdown files fold by heading section, everything else by
   // Indentation. The same `languageForPath` the highlighter uses, so the fold model
   // Agrees with the rendered language.
-  const foldMode = () => {
-    const language = languageForPath(diffView()?.path ?? "");
-
-    return language === "markdown" || language === "mdx"
-      ? "markdown"
-      : "indent";
-  };
+  const foldMode = () =>
+    isMarkdown(diffView()?.path ?? "") ? "markdown" : "indent";
 
   // The render laid out for the expanded gaps: the engine's renderer reveals each
   // Expanded gap's (highlighted) lines and heads them with a "hide" marker.
@@ -1855,6 +1869,35 @@ const createState = () => {
     Math.max(1, layout().viewer.content.height - 1 - (truncated() ? 1 : 0))
   );
 
+  // The preview's rendered height in rows, which only layout knows, so the component reports it.
+  const [previewRows, setPreviewRows] = tracked(0);
+  const [previewScroll, setPreviewScrollTop] = tracked(0);
+
+  // Clamped on read, so a refresh or a resize that shortens the document needs no correction.
+  const previewScrollTop = createMemo(() =>
+    Math.max(0, Math.min(previewScroll(), previewRows() - viewerHeight()))
+  );
+
+  /** Scroll the preview by rows; an infinite step goes to that end. */
+  const scrollPreview = (rows: number) => {
+    setPreviewScrollTop(
+      Math.max(
+        0,
+        Math.min(previewScrollTop() + rows, previewRows() - viewerHeight())
+      )
+    );
+  };
+
+  // The source to render. The mode comes from the loaded snapshot, not from `previewing`, so the
+  // Viewer holds the source until the preview has loaded, and the preview until its replacement has.
+  const markdownPreview = createMemo(() => {
+    const view = diffView();
+
+    return view?.source.preview === true && view.fileContent?.kind === "text"
+      ? view.fileContent.content
+      : undefined;
+  });
+
   // Fixed chrome keeps result rows steady across state changes. Only Git search has a filter row.
   const searchListHeight = createMemo(() =>
     Math.max(1, layout().viewer.content.height - (folderMode() ? 3 : 4))
@@ -2026,7 +2069,8 @@ const createState = () => {
   const cursorLine = createMemo(() => navigableLines()[cursorIndex()]);
 
   const cursorLineNumber = createMemo(() => {
-    const line = cursorLine();
+    // The preview shows no caret, so naming a line would point at one the user cannot see.
+    const line = previewing() ? undefined : cursorLine();
 
     return line?.newLine ?? line?.oldLine;
   });
@@ -2206,6 +2250,13 @@ const createState = () => {
   const canGoBack = createMemo(() => canBack(navState()));
   const canGoForward = createMemo(() => canForward(navState()));
 
+  const visitContext = (path: string) => ({
+    fileView: fileView(),
+    fullContent: fullContentPaths().has(path),
+    kind: currentLocation(navState())?.kind ?? "jump",
+    path,
+  });
+
   const captureCurrent = (): Location | undefined => {
     const path = selectedPath();
 
@@ -2213,12 +2264,13 @@ const createState = () => {
       return undefined;
     }
 
-    const context = {
-      fileView: fileView(),
-      fullContent: fullContentPaths().has(path),
-      kind: currentLocation(navState())?.kind ?? "jump",
-      path,
-    };
+    const context = visitContext(path);
+
+    const origin = previewOrigin();
+
+    if (origin !== undefined) {
+      return { ...origin, ...context };
+    }
 
     const pending = pendingRestore();
 
@@ -2275,6 +2327,7 @@ const createState = () => {
     plainProbeEpoch += 1;
     clearSelection();
     setPlainReopen(undefined);
+    setPreviewOrigin(undefined);
     setSelectedPath(location.path);
     setFileView(location.fileView);
 
@@ -2395,6 +2448,7 @@ const createState = () => {
       plainProbeEpoch += 1;
       setNavState(initialNav(undefined));
       setSelectedPath(undefined);
+      setPreviewOrigin(undefined);
       setFileView(false);
       setPendingRestore(undefined);
 
@@ -2457,6 +2511,39 @@ const createState = () => {
         fileView: !location.fileView,
         jump: line === undefined ? undefined : { escalate: false, line },
       });
+    });
+  };
+
+  /** Show a Markdown file rendered, or go back to the source position it was opened from. */
+  const toggleMarkdownPreview = () => {
+    const location = captureCurrent();
+
+    if (location === undefined) {
+      return;
+    }
+
+    if (previewing()) {
+      batch(() => {
+        goToLocation(location);
+      });
+
+      return;
+    }
+
+    if (!isMarkdown(location.path)) {
+      notify("only Markdown files have a preview");
+
+      return;
+    }
+
+    batch(() => {
+      clearSelection();
+      resetFind();
+      // The captured location carries both, and the preview's own content must not spend them.
+      setPendingRestore(undefined);
+      setPlainReopen(undefined);
+      setPreviewScrollTop(0);
+      setPreviewOrigin(location);
     });
   };
 
@@ -3104,6 +3191,7 @@ const createState = () => {
         focusedNodeId: focusedNodeId(),
         focusedPane: focusedPane(),
         path: selectedPath(),
+        previewScrollTop: previewScrollTop(),
         repoRoot: repoRoot(),
         scope: scopeIdentity(),
         scrollTop: viewerScrollTop(),
@@ -3125,11 +3213,11 @@ const createState = () => {
   };
 
   // Whether what a menu was opened on has moved: the tree's node or scroll, the search pane's
-  // Selection or scroll, or the viewer's caret, selection, or scroll. A preview has nothing of its
-  // Own to move; its file and focus are checked for every context.
+  // Selection or scroll, or the viewer's caret, selection, or scroll. Only a Markdown preview has a
+  // Scroll of its own; a preview's file and focus are checked for every context.
   const menuAnchorDrifted = (guard: CommandMenuGuard) => {
     const drifted = {
-      preview: () => false,
+      preview: () => previewScrollTop() !== guard.previewScrollTop,
       // By the result's identity, not its index: a refresh re-runs the search and can put another
       // Match at the same index, which the menu would then act on.
       search: () =>
@@ -3139,6 +3227,7 @@ const createState = () => {
         focusedNodeId() !== guard.focusedNodeId ||
         sidebarScrollTop() !== guard.sidebarScrollTop,
       viewer: () =>
+        viewerShowsPreview() ||
         cursorIndex() !== guard.cursorIndex ||
         viewerSelection() !== guard.selection ||
         viewerScrollTop() !== guard.scrollTop ||
@@ -4474,8 +4563,9 @@ const createState = () => {
     });
   };
 
-  // Whether the viewer shows the file as something other than text, a binary preview or a
-  // Placeholder line, where the caret-anchored viewer menu has nothing to anchor to.
+  // Whether the viewer shows the file as something other than its source lines (a binary preview,
+  // Rendered Markdown, a placeholder line), where the caret-anchored viewer menu has nothing to
+  // Anchor to.
   const viewerShowsPreview = createMemo(() => {
     const view = diffView();
 
@@ -4484,6 +4574,7 @@ const createState = () => {
     }
 
     return (
+      markdownPreview() !== undefined ||
       view.binary !== undefined ||
       (view.showFileContent &&
         view.fileContent !== undefined &&
@@ -4572,6 +4663,7 @@ const createState = () => {
     loadFullContent,
     mainView,
     mainWorktreePath,
+    markdownPreview,
     moveFocus,
     movePane,
     moveSearchSelection,
@@ -4595,6 +4687,9 @@ const createState = () => {
     pageSearchSelection,
     pendingRestore,
     persistSettings,
+    previewRows,
+    previewScrollTop,
+    previewing,
     quitConfirmOpen,
     recencyByPath,
     repoFilesLoading,
@@ -4628,6 +4723,7 @@ const createState = () => {
     searchTruncated,
     seedNav,
     selectCommit,
+    scrollPreview,
     scrollViewerX,
     selectFile,
     selectScope,
@@ -4675,6 +4771,8 @@ const createState = () => {
     setPendingRestore,
     setPickerTab,
     setQuitConfirmOpen,
+    setPreviewRows,
+    setPreviewScrollTop,
     setRepoRoot,
     setRepoRoots,
     setRevealRange,
@@ -4725,6 +4823,7 @@ const createState = () => {
     themeComboboxResults,
     toggleChangesOnly,
     toggleFileView,
+    toggleMarkdownPreview,
     toggleFold,
     toggleGap,
     toggleRegionAtCaret,

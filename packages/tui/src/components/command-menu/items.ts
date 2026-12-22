@@ -34,7 +34,8 @@ export interface CommandMenuItem {
 
 /**
  * Where a menu opens: on the viewer's caret, or on one file or directory named by the tree, a search
- * result, or a viewed file the viewer cannot show as text (a binary preview or a placeholder).
+ * result, or a viewed file the viewer does not show as source lines (a binary preview, rendered
+ * Markdown, or a placeholder).
  */
 export type CommandMenuContext = "tree" | "viewer" | "search" | "preview";
 

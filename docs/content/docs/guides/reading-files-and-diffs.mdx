@@ -13,6 +13,14 @@ stet opens each file read-only. It never writes to the repository. An unchanged 
 
 A changed file opens as a diff. In a modified line, the words that changed have a stronger tint of the add or remove color. A one-word edit in a long line is easy to see. Press `v` to switch between the diff and the full file. If a large file is truncated, press `f` to load its full content.
 
+## Preview Markdown
+
+Press `p` to show a Markdown file as a formatted document. Press `p` again to go back to the same line of the source or the diff. A changed file shows its new version, and the preview does not mark the changes.
+
+![The README rendered as a document, with headings, a highlighted code block, and links](/screenshots/markdown-preview.png)
+
+The preview has no caret (the current position in the viewer), so the movement keys scroll it and `y` copies only the file `path`. Press `/` to go back to the source and find text there. Each file opens as source or as a diff until you press `p`.
+
 ## Binary and image files
 
 stet draws PNG, JPEG, WebP, and GIF images in the viewer, with the type, the dimensions, and the size of the file below them. A changed image shows the old version on the left and the new version on the right. When the terminal reports its pixel size, an image is never drawn larger than its own, so a small icon stays small. Terminals that support the Kitty graphics protocol or Sixel show the real pixels. Other terminals and tmux show an approximation made of block characters.
@@ -23,7 +31,7 @@ Other binary files, and images stet cannot decode, show the type, the dimensions
 
 ## Fold code
 
-Press `z` in the viewer to fold the block at the caret (the current position in the viewer). The folded block shows as a `▸ N lines folded` marker. Code folds by indentation, and Markdown folds by heading section.
+Press `z` in the viewer to fold the block at the caret. The folded block shows as a `▸ N lines folded` marker. Code folds by indentation, and Markdown folds by heading section.
 
 A diff also hides the unchanged lines between changes in a gap row, `⋯ N unmodified lines`. This includes the lines after the last change. If the caret is not in a block that can fold, `z` expands the gap nearest to the caret. The gap then shows its unchanged lines, highlighted like the rest of the file, below a `hide` marker. Press `z` again to collapse it. You can also click any marker to toggle it.
 

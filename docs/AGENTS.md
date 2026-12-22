@@ -74,8 +74,8 @@ Not every gap is a page. Per the self-explaining-interface standard above, a gap
 - [x] The panes themselves (focus, resize, docking, zoom): `guides/panes-and-layout.mdx`
 - [ ] The rest of the interface: the status bar tiers and the header (a short guide, or more in-app cues)
 - [ ] Guide: working alongside an agent (the loop, live refresh and the safety poll, the non-goals contract)
-- [ ] Reference: troubleshooting (`R` vs `r`, server downloads, gopls, Nerd Fonts, clipboard, config parse errors)
-- [ ] Under-documented on existing pages: `session` scope's fixed base, the search pathspec grammar, large-file truncation, the changes-only filter
+- [ ] Reference: troubleshooting (Nerd Fonts, clipboard, config parse errors)
+- [ ] Under-documented on existing pages: the search pathspec grammar, large-file truncation, the changes-only filter
 
 ## Markdown for agents
 
@@ -88,7 +88,7 @@ Not every gap is a page. Per the self-explaining-interface standard above, a gap
 ## Changelog
 
 - `/changelog` is a standalone page in the `(home)` route group (Home layout, not the docs sidebar), linked from the footer.
-- It is hydrated at build time from the GitHub Releases API, not from `packages/tui/CHANGELOG.md`. `lib/releases.ts` fetches the releases with `fetch` (paginated via the `Link` header, pages fetched in parallel, revalidated hourly, failure-tolerant to an empty list like `lib/version.ts`) and parses each release `body` with a pure parser into typed sections and notes, stripping the release-please component prefix (`stet-v`/`sideye-v`) and the trailing commit/PR link tails. The page renders that data in `app/(home)/changelog/page.tsx` as a two-column timeline (sticky version rail plus a spine), so no raw release-please markdown is rendered and there is no committed changelog copy to keep in sync.
+- It is hydrated at build time from the GitHub Releases API, not from `packages/tui/CHANGELOG.md`. `lib/releases.ts` fetches the releases with `fetch` (paginated via the `Link` header, pages fetched in parallel, revalidated hourly, failure-tolerant to an empty list like `lib/version.ts`) and parses each release `body` with a pure parser into typed sections and notes, stripping any release-please component prefix (such as `stet-v`) and the trailing commit/PR link tails. The page renders that data in `app/(home)/changelog/page.tsx` as a two-column timeline (sticky version rail plus a spine), so no raw release-please markdown is rendered and there is no committed changelog copy to keep in sync.
 - If the release note format changes, update the parser in `lib/releases.ts`; do not reintroduce a markdown include.
 
 ## Verification

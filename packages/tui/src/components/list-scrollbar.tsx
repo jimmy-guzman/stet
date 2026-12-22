@@ -44,7 +44,8 @@ class PaneSliderRenderable extends SliderRenderable {
  * nothing to measure. It is OpenTUI's slider, built here because Solid has no element for it. The
  * standalone `ScrollBarRenderable` around that slider is no use: it sizes the thumb against the range
  * of the moment, so a list whose rows arrive after its pane keeps the smallest one. The column stays
- * reserved while the content fits, so content growth never shifts layout.
+ * reserved while the content fits, so content growth never shifts layout. The Markdown preview uses
+ * it too: it mounts everything, but scrolls by the same three numbers.
  */
 export const ListScrollbar = (props: {
   rowCount: () => number;

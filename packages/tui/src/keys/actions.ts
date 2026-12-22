@@ -33,6 +33,7 @@ export const keyActions = [
   { combos: [">"], context: "global", id: "forward" },
   { combos: ["Shift+F10"], context: "global", id: "context-menu" },
   { combos: ["v"], context: "global", id: "toggle-view" },
+  { combos: ["p"], context: "global", id: "toggle-preview" },
   { combos: ["f"], context: "global", id: "load-full" },
   { combos: ["e"], context: "global", id: "open-editor" },
   { combos: ["O"], context: "global", id: "open-external" },

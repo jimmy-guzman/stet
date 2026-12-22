@@ -3,8 +3,8 @@ import type { MouseEvent } from "@opentui/core";
 const WHEEL_STEP = 3;
 
 /**
- * Wheel-scroll for a windowed uniform-row list: 3 rows per notch, clamped to the content.
- * Shared by the sidebar and search results, which window identically; DiffView's wheel stays bespoke (a horizontal axis,
+ * Wheel-scroll for a pane that scrolls by rows: 3 rows per notch, clamped to the content. Shared by
+ * the sidebar, the search results, and the Markdown preview; DiffView's wheel stays bespoke (a horizontal axis,
  * wrap gating, its own steps). Callers pass `state` accessors as closures, the same shape as an
  * inline handler.
  */

@@ -71,6 +71,10 @@ const KEY_HELP_GROUPS: {
         description: "toggle diff ↔ full file view for a changed file",
       },
       {
+        actions: ["toggle-preview"],
+        description: "toggle source ↔ preview for a Markdown file",
+      },
+      {
         actions: ["fold"],
         description: "fold / unfold the region at the caret",
       },

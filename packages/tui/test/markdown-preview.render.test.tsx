@@ -390,6 +390,77 @@ describe("markdown preview", () => {
     }
   });
 
+  test("a tilde fence inside frontmatter leaves the document below it rendered", async () => {
+    const repoRoot = createFixtureRepo("stet-md-", {
+      "PLAN.md":
+        "---\nbody: |\n  ~~~~\n  example\n---\n\n# Real title\n\nHello **bold**\n",
+    });
+
+    const { mockInput, renderer, settleUntil } = await open(repoRoot);
+
+    try {
+      await settleUntil("source", (frame) => frame.includes("# Real title"));
+      mockInput.pressKey("p");
+      const preview = await settleUntil("preview", showsPreview, 5);
+      expect(preview).toContain("Hello bold");
+      expect(preview).not.toContain("# Real title");
+    } finally {
+      renderer.destroy();
+    }
+  });
+
+  test("frontmatter after a blank line is still frontmatter", async () => {
+    const repoRoot = createFixtureRepo("stet-md-", {
+      "PLAN.md": "---\n\ntitle: Plan\nowner: team\n---\n\n# Real title\n",
+    });
+
+    const { mockInput, renderer, settleUntil } = await open(repoRoot);
+
+    try {
+      await settleUntil("source", (frame) => frame.includes("# Real title"));
+      mockInput.pressKey("p");
+      const preview = await settleUntil("preview", showsPreview, 5);
+      expect(preview).toContain("owner: team");
+      expect(preview).not.toContain("---");
+    } finally {
+      renderer.destroy();
+    }
+  });
+
+  test("prose between two rules is not frontmatter", async () => {
+    const repoRoot = createFixtureRepo("stet-md-", {
+      "PLAN.md": "---\n\nHello **bold**\n\n---\n\nAfter\n",
+    });
+
+    const { mockInput, renderer, settleUntil } = await open(repoRoot);
+
+    try {
+      await settleUntil("source", (frame) => frame.includes("Hello **bold**"));
+      mockInput.pressKey("p");
+      const preview = await settleUntil("preview", showsPreview, 5);
+      expect(preview).toContain("Hello bold");
+    } finally {
+      renderer.destroy();
+    }
+  });
+
+  test("an mdx file has a preview", async () => {
+    const repoRoot = createFixtureRepo("stet-md-", {
+      "PLAN.mdx": "# Real title\n\nHello **bold**\n",
+    });
+
+    const { mockInput, renderer, settleUntil } = await open(repoRoot);
+
+    try {
+      await settleUntil("source", (frame) => frame.includes("# Real title"));
+      mockInput.pressKey("p");
+      const preview = await settleUntil("preview", showsPreview, 5);
+      expect(preview).toContain("Hello bold");
+    } finally {
+      renderer.destroy();
+    }
+  });
+
   test("Shift+F10 opens the file's menu, and a scroll closes it", async () => {
     const repoRoot = createFixtureRepo("stet-md-", {
       "PLAN.md": `${steps(60).join("\n\n")}\n`,

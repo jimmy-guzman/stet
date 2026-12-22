@@ -34,12 +34,22 @@ const READING_WIDTH = 100;
 
 /**
  * Frontmatter as a YAML block. CommonMark has no frontmatter: it reads the opening fence as a rule
- * and the closing one as an underline, which turns the last key into a heading.
+ * and the closing one as an underline, which turns the last key into a heading. After a blank line
+ * only a key counts, since a document can also open with a rule and prose. The fence outruns every
+ * run of tildes in the YAML, which would otherwise close it early.
  */
 const fenceFrontmatter = (content: string) =>
   content.replace(
-    /^---[ \t]*\r?\n(?!---[ \t]*\r?\n)(?<yaml>\S[\s\S]*?)\r?\n---[ \t]*(?=\r?\n|$)/u,
-    (_, yaml: string) => `~~~~yaml\n${yaml}\n~~~~`
+    /^---[ \t]*\r?\n(?!---[ \t]*\r?\n)(?:\s*\n(?=[\w-]+:\s))?(?<yaml>\S[\s\S]*?)\r?\n---[ \t]*(?=\r?\n|$)/u,
+    (_, yaml: string) => {
+      const runs = yaml.match(/~{3,}/gu) ?? [];
+
+      const fence = "~".repeat(
+        Math.max(3, ...runs.map((run) => run.length)) + 1
+      );
+
+      return `${fence}yaml\n${yaml}\n${fence}`;
+    }
   );
 
 // Weight, underline, and brightness carry the structure, so it reads in a monochrome theme.

@@ -247,36 +247,40 @@ test("switching to a deletion beside a nested repository opens the deletion", as
   expect(state.selectedPath()).toBe("z.txt");
 });
 
-test("switching to only a nested repository opens the root README", async () => {
-  const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
-  const second = createFixtureRepo("stet-second-", { "README.md": "home\n" });
-  const nested = path.join(second, "nested");
-  mkdirSync(nested);
-  runGit(nested, ["init"]);
-  runGit(nested, ["commit", "--allow-empty", "-m", "init"]);
-  const scope = { kind: "all", ref: "HEAD" } as const;
-  seedState(await loadModel(first, scope), scope);
+test.each([false, true])(
+  "switching to only a nested repository opens the root README (changes only: %p)",
+  async (changesOnly) => {
+    const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
+    const second = createFixtureRepo("stet-second-", { "README.md": "home\n" });
+    const nested = path.join(second, "nested");
+    mkdirSync(nested);
+    runGit(nested, ["init"]);
+    runGit(nested, ["commit", "--allow-empty", "-m", "init"]);
+    const scope = { kind: "all", ref: "HEAD" } as const;
+    seedState(await loadModel(first, scope), scope);
+    state.setChangesOnly(changesOnly);
 
-  await state.switchRoot(second);
+    await state.switchRoot(second);
 
-  const listed = Promise.withResolvers<undefined>();
+    const listed = Promise.withResolvers<undefined>();
 
-  createRoot((dispose) => {
-    createEffect(() => {
-      if (!state.repoFilesLoading()) {
-        dispose();
-        listed.resolve(undefined);
-      }
+    createRoot((dispose) => {
+      createEffect(() => {
+        if (!state.repoFilesLoading()) {
+          dispose();
+          listed.resolve(undefined);
+        }
+      });
     });
-  });
 
-  await listed.promise;
+    await listed.promise;
 
-  expect(state.gitModel().changed.map((file) => file.path)).toEqual([
-    "nested/",
-  ]);
-  expect(state.selectedPath()).toBe("README.md");
-});
+    expect(state.gitModel().changed.map((file) => file.path)).toEqual([
+      "nested/",
+    ]);
+    expect(state.selectedPath()).toBe("README.md");
+  }
+);
 
 test("a switch after an idle spell ages the edits it arrives with", async () => {
   const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });

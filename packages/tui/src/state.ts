@@ -4219,9 +4219,11 @@ const createState = () => {
                       return;
                     }
 
+                    // Not `treeFiles`, which drops an unchanged README in changes-only mode.
                     const path =
                       prev.changed.find((file) => !isNestedRepo(file))?.path ??
-                      treeFiles().get("README.md")?.path;
+                      next.repoFiles.find((file) => file.path === "README.md")
+                        ?.path;
 
                     if (path !== undefined) {
                       treeTopology().reveal(path);

@@ -1,3 +1,5 @@
+import type { ChangedFile } from "./model";
+
 export type ActivityEventKind = "changed" | "appeared" | "removed";
 
 export interface ActivityEvent {
@@ -41,6 +43,31 @@ export const recordActivity = (
         : events,
   };
 };
+
+/**
+ * The activity a worktree arrives with, oldest first, read from mtimes, since it happened before stet
+ * was watching. Only an uncommitted file's mtime is an edit: a checkout stamps the committed files it
+ * writes. A deleted file has none, and an untracked nested repository (`nested/`) is no file. One
+ * stamped ahead of the clock is held to `now`, or it would read as fresh until the clock caught up.
+ */
+export const activityOnArrival = (
+  changed: readonly Pick<ChangedFile, "mtimeMs" | "path" | "uncommitted">[],
+  now: number
+): ActivityLog => ({
+  events: changed
+    .values()
+    .filter(
+      (file) => file.uncommitted && file.mtimeMs > 0 && !file.path.endsWith("/")
+    )
+    .map((file) => ({
+      at: Math.min(file.mtimeMs, now),
+      kind: "changed" as const,
+      path: file.path,
+    }))
+    .toArray()
+    .toSorted((a, b) => a.at - b.at)
+    .slice(-MAX_EVENTS),
+});
 
 export const lastChangedAt = (log: ActivityLog) =>
   new Map(log.events.map((event) => [event.path, event.at]));

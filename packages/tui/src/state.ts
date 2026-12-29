@@ -48,6 +48,7 @@ import { contentToContextPatch } from "./file/content";
 import type { FileContent } from "./file/content";
 import { File } from "./file/service";
 import {
+  activityOnArrival,
   directoryRecency,
   emptyActivityLog,
   lastChangedAt,
@@ -3866,7 +3867,14 @@ const createState = () => {
         repoFilesKey: "",
       };
 
-      const selected = fresh.changed[0]?.path ?? fresh.repoFiles[0]?.path;
+      const arrivedAt = Date.now();
+      const arrival = activityOnArrival(fresh.changed, arrivedAt);
+
+      // Deletions and committed files say nothing about when they were edited, so a set of only
+      // Those opens its first file.
+      const selected =
+        latestActivity(arrival)?.path ??
+        fresh.changed.find((file) => !file.path.endsWith("/"))?.path;
 
       const expanded = defaultExpandedDirectories(
         fresh.changed.map((file) => file.path)
@@ -3910,7 +3918,9 @@ const createState = () => {
         }
 
         seedNav(selected, { preserveView: true });
-        setActivityLog(emptyActivityLog);
+        setActivityLog(arrival);
+        // The clock stops once nothing fades, so a stale `now` would paint every arrival as fresh.
+        setNow(arrivedAt);
         setFocusedPane(sidebarOpen() ? "tree" : viewerFocus());
         // The header now names the worktree we landed in, so a success line here would only
         // Repeat it, and would still be sitting there long after it stopped being news.

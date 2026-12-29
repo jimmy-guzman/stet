@@ -23,6 +23,9 @@ export interface ChangedFile {
   warnings: string[];
   // Worktree mtime so edits that keep the churn counts identical still register
   mtimeMs: number;
+  // Whether the working tree or index differs from `HEAD`. A scope can also list committed files,
+  // Whose mtime may only be when a checkout wrote them.
+  uncommitted: boolean;
 }
 
 export interface RepoFile {
@@ -124,6 +127,7 @@ export const assembleChanged = (
         stage:
           stageByPath.get(path) ??
           (kind === "untracked" ? "untracked" : "unstaged"),
+        uncommitted: kind === "untracked" || stageByPath.has(path),
         warnings: warningsFor(path, kind, additions, deletions),
       };
 
@@ -331,7 +335,8 @@ const sameChangedFile = (a: ChangedFile, b: ChangedFile) =>
   a.additions === b.additions &&
   a.deletions === b.deletions &&
   a.binary === b.binary &&
-  a.mtimeMs === b.mtimeMs;
+  a.mtimeMs === b.mtimeMs &&
+  a.uncommitted === b.uncommitted;
 
 const stageFromCodes = (index: string, worktree: string): StageState => {
   if (index === "?" && worktree === "?") {

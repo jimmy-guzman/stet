@@ -37,6 +37,7 @@ const changed = (
   mtimeMs: 0,
   path,
   stage: "unstaged",
+  uncommitted: true,
   warnings: [],
   ...overrides,
 });

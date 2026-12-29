@@ -15,6 +15,7 @@ const modified: ChangedFile = {
   mtimeMs: 0,
   path: "x.ts",
   stage: "unstaged",
+  uncommitted: true,
   warnings: [],
 };
 

@@ -54,6 +54,7 @@ const file = (
   mtimeMs: 0,
   path: filePath,
   stage: "unstaged",
+  uncommitted: true,
   warnings: [],
   ...overrides,
 });

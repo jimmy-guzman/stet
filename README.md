@@ -26,6 +26,7 @@ Stet is the proofreader's mark for "let it stand": strike a word out, add dots b
 - Switches scope from a picker (all changes, staged, unstaged, since launch, or the last commit) and between git worktrees in place.
 - Opens a folder of repositories (such as `~/GitHub`) in the one whose `HEAD` moved most recently, and switches between them from the same picker.
 - Shows which worktree an agent is working in: the picker ranks worktrees by how recently each was touched (an edit, a commit, a checkout), busiest first, each with its age beside it.
+- Shows what each worktree is for: the picker names the Claude Code or opencode session that works there, and says when it is busy or waiting for you.
 - Watches the filesystem and refreshes as the agent changes files, keeping the current file and selection stable.
 - Marks recent activity and lets you jump to the latest touched file.
 - Rearranges its own layout: the tree docks to any edge and resizes along it, with `d` cycling it clockwise, `m` toggling zoom on the focused pane, and `ctrl-s` persisting the arrangement.
@@ -77,4 +78,4 @@ bun run build:dist       # build standalone binaries for all targets
 
 ## Non-goals
 
-`stet` is deliberately not an agent integration. It has no approvals, no accept/reject protocol, no generated review explanations, no PR workflow, and no database. The agent never hears from `stet`, only from you.
+`stet` reads which agent sessions exist, and never talks to an agent. It has no approvals, no accept/reject protocol, no generated review explanations, no PR workflow, and no database. The agent never hears from `stet`, only from you.

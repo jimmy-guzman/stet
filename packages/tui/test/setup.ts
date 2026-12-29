@@ -17,7 +17,14 @@ import { state } from "@/state";
 import { setAppearance, setSelection } from "@/theme/active";
 import { restoreRegistry } from "@/theme/registry";
 
-import { sweepFixtureRepos } from "./helpers";
+import {
+  holdClaude,
+  installFakeAgents,
+  removeFakeAgents,
+  setClaudeSessions,
+  setOpencodeReplies,
+  sweepFixtureRepos,
+} from "./helpers";
 
 /** The bundled theme loaders as shipped, restored before every test. */
 const bundledLoaders = { ...themes };
@@ -33,6 +40,9 @@ const bundledLoaders = { ...themes };
  */
 beforeEach(() => {
   setSystemTime();
+  holdClaude(false);
+  setClaudeSessions([]);
+  setOpencodeReplies({ "service status": "stopped" });
   Object.assign(themes, bundledLoaders);
   state.resetState();
   registerClipboard(undefined);
@@ -57,7 +67,10 @@ afterEach(sweepFixtureRepos);
  */
 afterAll(async () => {
   await runtime.dispose();
+  removeFakeAgents();
 });
+
+installFakeAgents();
 
 /**
  * A production exit must become a test failure, never a successful early exit that lets Bun report

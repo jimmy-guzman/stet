@@ -10,10 +10,12 @@ import { state } from "@/state";
 
 import {
   createFixtureRepo,
+  holdClaude,
   loadModel,
   makeSettleUntil,
   runGit,
   seedState,
+  setClaudeSessions,
 } from "./helpers";
 
 describe("worktree picker", () => {
@@ -450,6 +452,172 @@ describe("worktree picker", () => {
       );
 
       expect(empty).toContain("no matches");
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  const LONG_BRANCH = "quiet-branch-with-a-long-name";
+
+  test.each([120, 60])(
+    "rows name the sessions open in each worktree at %i columns",
+    async (width) => {
+      const repoRoot = createFixtureRepo("stet-worktree-sessions-", {
+        "README.md": "# Fixture\n",
+      });
+
+      const linkedRoot = path.join(repoRoot, ".wt");
+      const quietRoot = path.join(repoRoot, ".quiet");
+      runGit(repoRoot, ["worktree", "add", "-b", "side-branch", linkedRoot]);
+      runGit(repoRoot, ["worktree", "add", "-b", LONG_BRANCH, quietRoot]);
+      setClaudeSessions([
+        { cwd: repoRoot, name: "Plan it", startedAt: 1, status: "idle" },
+        { cwd: linkedRoot, name: "Old one", startedAt: 1, status: "idle" },
+        { cwd: linkedRoot, name: "Fix wrap", startedAt: 2, status: "waiting" },
+      ]);
+
+      const model = await loadModel(repoRoot, { kind: "all", ref: "HEAD" });
+      seedState(model, { kind: "all", ref: "HEAD" });
+
+      const { renderer, renderOnce, captureCharFrame, mockInput } =
+        await testRender(() => <App />, { height: 34, width });
+
+      const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+      try {
+        await settleUntil("app chrome", (frame) => frame.includes("q quit"), 5);
+        await settleUntil(
+          "worktree summaries",
+          () => state.worktreeSummaries().size === 3
+        );
+        mockInput.pressKey("w");
+
+        const frame = await settleUntil("session names", (candidate) =>
+          candidate.includes("Fix wrap")
+        );
+
+        const rowWith = (text: string) =>
+          frame.split("\n").find((line) => line.includes(text)) ?? "";
+
+        const main = rowWith("Plan it");
+        const linked = rowWith("side-branch");
+        const quiet = rowWith("quiet-branch");
+
+        expect(main).toMatch(/● (?:main|master)/u);
+        expect(main).not.toMatch(/idle|\+1/u);
+        expect(linked).toMatch(/Fix wrap \+1 +waiting +now/u);
+        // A row with no session gives no cells to the columns it does not use.
+        expect(quiet).toMatch(/quiet-branch-with-a-long-name +now/u);
+
+        // The ages share one column whatever the cells before them hold.
+        expect(
+          new Set([main, linked, quiet].map((row) => row.search(/\bnow\b/u)))
+            .size
+        ).toBe(1);
+
+        await mockInput.typeText("wrap");
+
+        const filtered = await settleUntil(
+          "filtered by session name",
+          (candidate) => !candidate.includes("quiet-branch")
+        );
+
+        expect(filtered).toContain("side-branch");
+      } finally {
+        renderer.destroy();
+      }
+    },
+    20_000
+  );
+
+  test("the highlight stays on its worktree when session names add rows", async () => {
+    const repoRoot = createFixtureRepo("stet-worktree-late-", {
+      "README.md": "# Fixture\n",
+    });
+
+    const wrapRoot = path.join(repoRoot, ".a");
+    const otherRoot = path.join(repoRoot, ".b");
+    runGit(repoRoot, ["worktree", "add", "-b", "fix-wrap", wrapRoot]);
+    runGit(repoRoot, ["worktree", "add", "-b", "other", otherRoot]);
+    // The most recently touched worktree comes first, so its late row lands above the highlight.
+    writeFileSync(path.join(otherRoot, "new.ts"), "export {}\n");
+    utimesSync(
+      path.join(otherRoot, "new.ts"),
+      new Date(Date.now() + 5000),
+      new Date(Date.now() + 5000)
+    );
+    setClaudeSessions([{ cwd: otherRoot, name: "Tidy wrap", startedAt: 1 }]);
+    holdClaude(true);
+
+    const model = await loadModel(repoRoot, { kind: "all", ref: "HEAD" });
+    seedState(model, { kind: "all", ref: "HEAD" });
+
+    const { renderer, renderOnce, captureCharFrame, mockInput } =
+      await testRender(() => <App />, { height: 34, width: 120 });
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"), 5);
+      await settleUntil(
+        "worktree summaries",
+        () => state.worktreeSummaries().size === 3
+      );
+      mockInput.pressKey("w");
+      await settleUntil("rows", (frame) => frame.includes("fix-wrap"));
+      await mockInput.typeText("wrap");
+      await settleUntil(
+        "one match",
+        () => state.worktreeComboboxResults()?.length === 1
+      );
+
+      holdClaude(false);
+      await settleUntil(
+        "the named row",
+        () => state.worktreeComboboxResults()?.length === 2
+      );
+
+      const paths = state
+        .worktreeComboboxResults()
+        ?.map((item) =>
+          item.kind === "worktree" ? item.worktree.path : item.path
+        );
+
+      expect(paths).toEqual([otherRoot, wrapRoot]);
+      expect(paths?.[state.worktreeComboboxIndex()]).toBe(wrapRoot);
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("a narrow picker keeps the branch over the session", async () => {
+    const repoRoot = createFixtureRepo("stet-worktree-narrow-", {
+      "README.md": "# Fixture\n",
+    });
+
+    const linkedRoot = path.join(repoRoot, ".wt");
+    runGit(repoRoot, ["worktree", "add", "-b", "side-branch", linkedRoot]);
+    setClaudeSessions([{ cwd: linkedRoot, name: "Fix wrap", startedAt: 1 }]);
+
+    const model = await loadModel(repoRoot, { kind: "all", ref: "HEAD" });
+    seedState(model, { kind: "all", ref: "HEAD" });
+
+    const { renderer, renderOnce, captureCharFrame, mockInput } =
+      await testRender(() => <App />, { height: 34, width: 40 });
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"), 5);
+      mockInput.pressKey("w");
+
+      const frame = await settleUntil(
+        "sessions read",
+        (candidate) =>
+          candidate.includes("side-branch") && state.agentSessions().size === 1
+      );
+
+      expect(frame).not.toContain("Fix wrap");
     } finally {
       renderer.destroy();
     }

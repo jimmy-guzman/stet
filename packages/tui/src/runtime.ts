@@ -9,6 +9,7 @@ import { EditorLive } from "./editor/service";
 import { FileLive } from "./file/service";
 import { GitLive } from "./git/service";
 import { ProcessLive } from "./process";
+import { SessionsLive } from "./sessions/service";
 import { WatcherLive } from "./watcher/service";
 
 // One long-lived Effect runtime holding the service layer. Solid signals and
@@ -23,6 +24,7 @@ const AppLayer = Layer.mergeAll(
   // The `ctrl-s` settings write; startup still loads config on its own
   // Short-lived runtime in main.tsx, before this one first runs.
   ConfigLive,
+  SessionsLive,
   WatcherLive
 ).pipe(
   // Provide Git to Watcher (and re-export it to the runtime for startup/state).

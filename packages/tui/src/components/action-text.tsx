@@ -7,8 +7,8 @@ import { hoverable } from "./pointer";
  * A tab's label for an `ActionText`. The active tab is bracketed as well as brightened, so it reads
  * under NO_COLOR, and an inactive one keeps the brackets' cells, so switching never shifts the row.
  *
- * @param name The tab's name.
- * @param active Whether the tab is the one shown.
+ * @param name - The tab's name.
+ * @param active - Whether the tab is the one shown.
  */
 export const tabLabel = (name: string, active: boolean) =>
   active ? `[${name}]` : ` ${name} `;

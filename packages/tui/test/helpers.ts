@@ -251,9 +251,9 @@ export const sweepFixtureRepos = () => {
  * A fixture repository, swept by the preload's `afterEach` however the test ends (a timeout or a
  * failed assertion never reaches a test's own `finally`, which is why cleanup lives there).
  *
- * @param objectFormat Git's hash algorithm, for the SHA-256 cases where the empty tree is a
+ * @param objectFormat - Git's hash algorithm, for the SHA-256 cases where the empty tree is a
  *   different object than the SHA-1 one.
- * @param commit Whether to commit the seeded files. `false` leaves `HEAD` unborn, the state the
+ * @param commit - Whether to commit the seeded files. `false` leaves `HEAD` unborn, the state the
  *   commitless cases need.
  */
 export const createFixtureRepo = (

@@ -102,7 +102,7 @@ export interface StatusBarModelInput {
  *
  * The order encodes what the user is waiting on, most-acute first.
  *
- * @param input The live signals, already resolved to plain values by `state.statusBarModel`
+ * @param input - The live signals, already resolved to plain values by `state.statusBarModel`
  * @returns The single item to render, fitted to `width` in terminal cells
  */
 export const buildStatusBarModel = (

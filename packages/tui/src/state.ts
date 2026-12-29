@@ -2963,7 +2963,7 @@ const createState = () => {
   /**
    * Copy `text` and acknowledge it.
    *
-   * @param label What was copied, for the notice; the text's first line by default.
+   * @param label - What was copied, for the notice; the text's first line by default.
    */
   const copy = (text: string, label = text.split("\n")[0]) => {
     if (text === "") {

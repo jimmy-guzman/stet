@@ -11,6 +11,7 @@ const changed = (over: Partial<ChangedFile> = {}): ChangedFile => ({
   mtimeMs: 0,
   path: "a.ts",
   stage: "unstaged",
+  uncommitted: true,
   warnings: [],
   ...over,
 });

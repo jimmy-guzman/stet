@@ -5,7 +5,7 @@ description: Open any file, find text in the open file, search the whole reposit
 
 ## Open a file
 
-When you start stet or switch to another worktree (a Git checkout in its own folder), the viewer opens the first changed file. The current scope determines which two versions of the files stet compares. If that comparison shows no changes, stet opens the root `README.md` if it is in the initial file list.
+When you start stet, the viewer opens the first changed file. When you switch to another repository or worktree (a Git checkout in its own folder), it opens the uncommitted file with the latest edit. If the only changes are deletions or committed files, it opens the first changed file. The current scope determines which two versions of the files stet compares. If that comparison shows no changes, stet opens the root `README.md` if it is in the initial file list.
 
 The tree lists folders before files. Names use natural, case-insensitive order, so `file2` comes before `file10`. A chain of nested folders with one child each shows on one row.
 

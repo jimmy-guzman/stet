@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  activityOnArrival,
   directoryRecency,
   emptyActivityLog,
   lastChangedAt,
@@ -112,5 +113,27 @@ describe("recencyFraction", () => {
     );
     expect(recencyFraction(1000, 1000 + RECENT_MS)).toBeUndefined();
     expect(recencyFraction(undefined, 1000)).toBeUndefined();
+  });
+});
+
+describe("activityOnArrival", () => {
+  test("orders uncommitted files by mtime and caps future ones", () => {
+    const log = activityOnArrival(
+      [
+        { mtimeMs: 9000, path: "a-latest.ts", uncommitted: true },
+        { mtimeMs: 6000, path: "future.ts", uncommitted: true },
+        { mtimeMs: 0, path: "deleted.ts", uncommitted: true },
+        { mtimeMs: 4000, path: "committed.ts", uncommitted: false },
+        { mtimeMs: 4000, path: "nested/", uncommitted: true },
+        { mtimeMs: 1000, path: "old.ts", uncommitted: true },
+      ],
+      5000
+    );
+
+    expect(log.events).toEqual([
+      { at: 1000, kind: "changed", path: "old.ts" },
+      { at: 5000, kind: "changed", path: "future.ts" },
+      { at: 5000, kind: "changed", path: "a-latest.ts" },
+    ]);
   });
 });

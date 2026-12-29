@@ -27,6 +27,7 @@ const change = (filename: string): ChangedFile => ({
   mtimeMs: 0,
   path: filename,
   stage: "unstaged",
+  uncommitted: true,
   warnings: [],
 });
 

@@ -48,6 +48,7 @@ import { contentToContextPatch } from "./file/content";
 import type { FileContent } from "./file/content";
 import { File } from "./file/service";
 import {
+  activityOnArrival,
   directoryRecency,
   emptyActivityLog,
   lastChangedAt,
@@ -57,7 +58,7 @@ import {
 } from "./git/activity";
 import type { ActivityEventKind, ActivityLog } from "./git/activity";
 import type { Commit } from "./git/log";
-import { changedPathsDiffer, mergeChanged } from "./git/model";
+import { changedPathsDiffer, isNestedRepo, mergeChanged } from "./git/model";
 import type { ChangedFile, GitModel } from "./git/model";
 import { discoverRepos, orderRepos } from "./git/repos";
 import type { PickerItem } from "./git/repos";
@@ -3866,7 +3867,14 @@ const createState = () => {
         repoFilesKey: "",
       };
 
-      const selected = fresh.changed[0]?.path ?? fresh.repoFiles[0]?.path;
+      const arrivedAt = Date.now();
+      const arrival = activityOnArrival(fresh.changed, arrivedAt);
+
+      // Deletions and committed files say nothing about when they were edited, so a set of only
+      // Those opens its first file.
+      const selected =
+        latestActivity(arrival)?.path ??
+        fresh.changed.find((file) => !isNestedRepo(file))?.path;
 
       const expanded = defaultExpandedDirectories(
         fresh.changed.map((file) => file.path)
@@ -3910,7 +3918,9 @@ const createState = () => {
         }
 
         seedNav(selected, { preserveView: true });
-        setActivityLog(emptyActivityLog);
+        setActivityLog(arrival);
+        // The clock stops once nothing fades, so a stale `now` would paint every arrival as fresh.
+        setNow(arrivedAt);
         setFocusedPane(sidebarOpen() ? "tree" : viewerFocus());
         // The header now names the worktree we landed in, so a success line here would only
         // Repeat it, and would still be sitting there long after it stopped being news.
@@ -4209,9 +4219,11 @@ const createState = () => {
                       return;
                     }
 
+                    // Not `treeFiles`, which drops an unchanged README in changes-only mode.
                     const path =
-                      prev.changed[0]?.path ??
-                      treeFiles().get("README.md")?.path;
+                      prev.changed.find((file) => !isNestedRepo(file))?.path ??
+                      next.repoFiles.find((file) => file.path === "README.md")
+                        ?.path;
 
                     if (path !== undefined) {
                       treeTopology().reveal(path);

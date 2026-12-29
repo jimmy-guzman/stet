@@ -54,6 +54,7 @@ const file = (
   mtimeMs: 0,
   path: filePath,
   stage: "unstaged",
+  uncommitted: true,
   warnings: [],
   ...overrides,
 });
@@ -525,6 +526,14 @@ describe("mergeChanged", () => {
     const prev = model([file("a.ts", { mtimeMs: 1 })]);
     const next = model([file("a.ts", { mtimeMs: 2 })]);
     expect(mergeChanged(prev, next).changedByPath.get("a.ts")?.mtimeMs).toBe(2);
+  });
+
+  test("takes the next file when only a commit changes it", () => {
+    const prev = model([file("a.ts", { uncommitted: true })]);
+    const next = model([file("a.ts", { uncommitted: false })]);
+    expect(
+      mergeChanged(prev, next).changedByPath.get("a.ts")?.uncommitted
+    ).toBe(false);
   });
 
   test("keeps identity for untouched files when other files churn", () => {

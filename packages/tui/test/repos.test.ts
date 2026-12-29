@@ -10,6 +10,7 @@ import path from "node:path";
 
 import { batch, createEffect, createRoot } from "solid-js";
 
+import { recencyFraction } from "@/git/activity";
 import { emptyTreeForFormat } from "@/git/repo";
 import { discoverRepos, orderRepos } from "@/git/repos";
 import { state } from "@/state";
@@ -135,6 +136,167 @@ test("switching back to the launch repository restores its named ref", async () 
   expect(state.scope()).toEqual({ kind: "staged", ref: "main~0" });
   state.selectScope("all");
   expect(state.scope()).toEqual({ kind: "all", ref: "main~0" });
+});
+
+test("switching opens the file touched last, and `.` returns to it", async () => {
+  const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
+
+  const second = createFixtureRepo("stet-second-", {
+    "a.txt": "a\n",
+    "gone.txt": "gone\n",
+    "z.txt": "z\n",
+  });
+
+  writeFileSync(path.join(second, "a.txt"), "edited first\n");
+  writeFileSync(path.join(second, "z.txt"), "edited last\n");
+  rmSync(path.join(second, "gone.txt"));
+  const past = new Date(Date.now() - 60_000);
+  utimesSync(path.join(second, "a.txt"), past, past);
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(first, scope), scope);
+
+  await state.switchRoot(second);
+
+  expect(state.selectedPath()).toBe("z.txt");
+
+  state.selectFile("a.txt");
+  state.openLatestFile();
+
+  expect(state.selectedPath()).toBe("z.txt");
+});
+
+test("switching to a worktree with only deletions opens the first one", async () => {
+  const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
+
+  const second = createFixtureRepo("stet-second-", {
+    "a.txt": "a\n",
+    "b.txt": "b\n",
+  });
+
+  rmSync(path.join(second, "a.txt"));
+  rmSync(path.join(second, "b.txt"));
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(first, scope), scope);
+
+  await state.switchRoot(second);
+
+  expect(state.selectedPath()).toBe("a.txt");
+});
+
+test("switching to a fresh checkout takes no edit order from committed files", async () => {
+  const repo = createFixtureRepo("stet-fresh-", { "base.txt": "base\n" });
+  runGit(repo, ["branch", "-M", "main"]);
+  runGit(repo, ["checkout", "-b", "feat"]);
+  writeFileSync(path.join(repo, "a.txt"), "a\n");
+  writeFileSync(path.join(repo, "z.txt"), "z\n");
+  runGit(repo, ["add", "."]);
+  runGit(repo, ["commit", "-m", "feat"]);
+  runGit(repo, ["checkout", "main"]);
+  const linked = path.join(repo, ".wt");
+  runGit(repo, ["worktree", "add", linked, "feat"]);
+  const past = new Date(Date.now() - 60_000);
+  utimesSync(path.join(linked, "a.txt"), past, past);
+  const scope = { kind: "all", ref: "main~0" } as const;
+  seedState(await loadModel(repo, scope), scope);
+
+  await state.switchRoot(linked);
+
+  expect(state.gitModel().changed.map((file) => file.path)).toEqual([
+    "a.txt",
+    "z.txt",
+  ]);
+  expect(state.selectedPath()).toBe("a.txt");
+  expect(state.activityLog().events).toEqual([]);
+});
+
+test("switching never opens an untracked nested repository", async () => {
+  const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
+  const second = createFixtureRepo("stet-second-", { "z.txt": "z\n" });
+  writeFileSync(path.join(second, "z.txt"), "edited\n");
+  const past = new Date(Date.now() - 60_000);
+  utimesSync(path.join(second, "z.txt"), past, past);
+  const nested = path.join(second, "nested");
+  mkdirSync(nested);
+  runGit(nested, ["init"]);
+  runGit(nested, ["commit", "--allow-empty", "-m", "init"]);
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(first, scope), scope);
+
+  await state.switchRoot(second);
+
+  expect(state.gitModel().changed.map((file) => file.path)).toContain(
+    "nested/"
+  );
+  expect(state.selectedPath()).toBe("z.txt");
+});
+
+test("switching to a deletion beside a nested repository opens the deletion", async () => {
+  const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
+  const second = createFixtureRepo("stet-second-", { "z.txt": "z\n" });
+  rmSync(path.join(second, "z.txt"));
+  const nested = path.join(second, "nested");
+  mkdirSync(nested);
+  runGit(nested, ["init"]);
+  runGit(nested, ["commit", "--allow-empty", "-m", "init"]);
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(first, scope), scope);
+
+  await state.switchRoot(second);
+
+  expect(state.gitModel().changed[0]?.path).toBe("nested/");
+  expect(state.selectedPath()).toBe("z.txt");
+});
+
+test.each([false, true])(
+  "switching to only a nested repository opens the root README (changes only: %p)",
+  async (changesOnly) => {
+    const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
+    const second = createFixtureRepo("stet-second-", { "README.md": "home\n" });
+    const nested = path.join(second, "nested");
+    mkdirSync(nested);
+    runGit(nested, ["init"]);
+    runGit(nested, ["commit", "--allow-empty", "-m", "init"]);
+    const scope = { kind: "all", ref: "HEAD" } as const;
+    seedState(await loadModel(first, scope), scope);
+    state.setChangesOnly(changesOnly);
+
+    await state.switchRoot(second);
+
+    const listed = Promise.withResolvers<undefined>();
+
+    createRoot((dispose) => {
+      createEffect(() => {
+        if (!state.repoFilesLoading()) {
+          dispose();
+          listed.resolve(undefined);
+        }
+      });
+    });
+
+    await listed.promise;
+
+    expect(state.gitModel().changed.map((file) => file.path)).toEqual([
+      "nested/",
+    ]);
+    expect(state.selectedPath()).toBe("README.md");
+  }
+);
+
+test("a switch after an idle spell ages the edits it arrives with", async () => {
+  const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
+  const second = createFixtureRepo("stet-second-", { "z.txt": "z\n" });
+  writeFileSync(path.join(second, "z.txt"), "edited\n");
+  const edited = new Date(Date.now() - 20_000);
+  utimesSync(path.join(second, "z.txt"), edited, edited);
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(first, scope), scope);
+  state.setNow(0);
+
+  await state.switchRoot(second);
+
+  expect(
+    recencyFraction(state.recencyByPath().get("z.txt"), state.now())
+  ).toBeGreaterThan(0.5);
 });
 
 test("the worktrees of a bare clone are one repository and keep a named ref", async () => {

@@ -32,7 +32,7 @@ The mechanics:
 - They live in `public/screenshots/` as lowercase kebab-case PNGs named for their screen, and embed as plain markdown images. A custom component would bypass `remarkAbsoluteImages` in `lib/llm-image.ts` and leave a site-relative path in `/llms-full.txt` and the `.md` routes.
 - Alt text is sentence case, describes the state captured, and never starts with "Screenshot of". Do not quote a number the capture produces (a fold marker's line count), which the next regeneration invalidates.
 - **VHS has no F-key.** It rejects a bare `F10`, and `Shift+F10` parses as shift over the literal text "F10", which it types. It cannot send a right-click either. A shot needing one of those plants a `keybindings` rebind in the throwaway config dir (`config: true` screens); this stays honest because no overlay footer names its own opener.
-- A screen that depends on timing states the coupling in its JSDoc. Two are load-bearing today: an action notification clears after 1500ms, so its shot must capture inside that window, and recency needs a real edit made **while stet is watching**, since the activity log diffs successive git models and the first one is only a baseline.
+- A screen that depends on timing states the coupling in its JSDoc. Two are load-bearing today: an action notification clears after 1500ms, so its shot must capture inside that window, and recency at launch needs a real edit made **while stet is watching**, since the activity log diffs successive git models and the first one is only a baseline. A switch with `w` also marks uncommitted files edited in the last 30 seconds, from their mtimes.
 
 ### Editorial standards
 

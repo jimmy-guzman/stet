@@ -1,3 +1,4 @@
+import { isNestedRepo } from "./model";
 import type { ChangedFile } from "./model";
 
 export type ActivityEventKind = "changed" | "appeared" | "removed";
@@ -55,18 +56,15 @@ export const activityOnArrival = (
   now: number
 ): ActivityLog => ({
   events: changed
-    .values()
     .filter(
-      (file) => file.uncommitted && file.mtimeMs > 0 && !file.path.endsWith("/")
+      (file) => file.uncommitted && file.mtimeMs > 0 && !isNestedRepo(file)
     )
+    .toSorted((a, b) => a.mtimeMs - b.mtimeMs)
     .map((file) => ({
       at: Math.min(file.mtimeMs, now),
       kind: "changed" as const,
       path: file.path,
-    }))
-    .toArray()
-    .toSorted((a, b) => a.at - b.at)
-    .slice(-MAX_EVENTS),
+    })),
 });
 
 export const lastChangedAt = (log: ActivityLog) =>

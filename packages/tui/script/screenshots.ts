@@ -12,9 +12,9 @@
  *
  * Screens marked `worktree: true` launch from a throwaway linked worktree instead, so the header
  * renders its worktree identity rather than the main checkout's. Screens marked `recentEdits: true`
- * append a line to real source files mid-run and restore them byte-for-byte afterwards, since
- * recency only exists for a change stet observes while it is running; they run last for that
- * reason.
+ * append a line to real source files mid-run and restore them byte-for-byte afterwards, since a
+ * launch marks only a change stet observes while it is running (a switch also marks files edited in
+ * the last 30 seconds); they run last for that reason.
  */
 import { existsSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";

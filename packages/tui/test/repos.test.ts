@@ -10,6 +10,7 @@ import path from "node:path";
 
 import { batch, createEffect, createRoot } from "solid-js";
 
+import { recencyFraction } from "@/git/activity";
 import { emptyTreeForFormat } from "@/git/repo";
 import { discoverRepos, orderRepos } from "@/git/repos";
 import { state } from "@/state";
@@ -227,6 +228,71 @@ test("switching never opens an untracked nested repository", async () => {
     "nested/"
   );
   expect(state.selectedPath()).toBe("z.txt");
+});
+
+test("switching to a deletion beside a nested repository opens the deletion", async () => {
+  const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
+  const second = createFixtureRepo("stet-second-", { "z.txt": "z\n" });
+  rmSync(path.join(second, "z.txt"));
+  const nested = path.join(second, "nested");
+  mkdirSync(nested);
+  runGit(nested, ["init"]);
+  runGit(nested, ["commit", "--allow-empty", "-m", "init"]);
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(first, scope), scope);
+
+  await state.switchRoot(second);
+
+  expect(state.gitModel().changed[0]?.path).toBe("nested/");
+  expect(state.selectedPath()).toBe("z.txt");
+});
+
+test("switching to only a nested repository opens the root README", async () => {
+  const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
+  const second = createFixtureRepo("stet-second-", { "README.md": "home\n" });
+  const nested = path.join(second, "nested");
+  mkdirSync(nested);
+  runGit(nested, ["init"]);
+  runGit(nested, ["commit", "--allow-empty", "-m", "init"]);
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(first, scope), scope);
+
+  await state.switchRoot(second);
+
+  const listed = Promise.withResolvers<undefined>();
+
+  createRoot((dispose) => {
+    createEffect(() => {
+      if (!state.repoFilesLoading()) {
+        dispose();
+        listed.resolve(undefined);
+      }
+    });
+  });
+
+  await listed.promise;
+
+  expect(state.gitModel().changed.map((file) => file.path)).toEqual([
+    "nested/",
+  ]);
+  expect(state.selectedPath()).toBe("README.md");
+});
+
+test("a switch after an idle spell ages the edits it arrives with", async () => {
+  const first = createFixtureRepo("stet-first-", { "a.txt": "a\n" });
+  const second = createFixtureRepo("stet-second-", { "z.txt": "z\n" });
+  writeFileSync(path.join(second, "z.txt"), "edited\n");
+  const edited = new Date(Date.now() - 20_000);
+  utimesSync(path.join(second, "z.txt"), edited, edited);
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(first, scope), scope);
+  state.setNow(0);
+
+  await state.switchRoot(second);
+
+  expect(
+    recencyFraction(state.recencyByPath().get("z.txt"), state.now())
+  ).toBeGreaterThan(0.5);
 });
 
 test("the worktrees of a bare clone are one repository and keep a named ref", async () => {

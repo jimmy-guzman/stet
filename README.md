@@ -46,7 +46,7 @@ brew install jimmy-guzman/tap/stet
 
 Run `stet` in any directory. In a Git repository it shows diffs and history. In a plain folder it opens a live file tree and read-only viewer, or, when the folder holds repositories, the one whose `HEAD` moved most recently. Press `ctrl-p` to find a file or `ctrl-f` to search its contents. Run `stet upgrade` to update in place.
 
-Stet opens the first changed file in the current scope. If the scope has no changes, stet opens the repo's root `README.md` when available.
+On launch, stet opens the first changed file in the current scope. After a switch with `w`, it opens the uncommitted file in that scope that was edited last, or the first changed file when the only changes are deletions or committed files. If the scope has no changes, stet opens the repo's root `README.md` when available.
 
 ## Documentation
 

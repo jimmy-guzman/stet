@@ -58,7 +58,7 @@ import {
 } from "./git/activity";
 import type { ActivityEventKind, ActivityLog } from "./git/activity";
 import type { Commit } from "./git/log";
-import { changedPathsDiffer, mergeChanged } from "./git/model";
+import { changedPathsDiffer, isNestedRepo, mergeChanged } from "./git/model";
 import type { ChangedFile, GitModel } from "./git/model";
 import { discoverRepos, orderRepos } from "./git/repos";
 import type { PickerItem } from "./git/repos";
@@ -3874,7 +3874,7 @@ const createState = () => {
       // Those opens its first file.
       const selected =
         latestActivity(arrival)?.path ??
-        fresh.changed.find((file) => !file.path.endsWith("/"))?.path;
+        fresh.changed.find((file) => !isNestedRepo(file))?.path;
 
       const expanded = defaultExpandedDirectories(
         fresh.changed.map((file) => file.path)
@@ -4220,7 +4220,7 @@ const createState = () => {
                     }
 
                     const path =
-                      prev.changed[0]?.path ??
+                      prev.changed.find((file) => !isNestedRepo(file))?.path ??
                       treeFiles().get("README.md")?.path;
 
                     if (path !== undefined) {

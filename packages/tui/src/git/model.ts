@@ -28,6 +28,10 @@ export interface ChangedFile {
   uncommitted: boolean;
 }
 
+/** Git lists an untracked nested repository as a folder (`nested/`), so it has nothing to open. */
+export const isNestedRepo = (file: Pick<ChangedFile, "path">) =>
+  file.path.endsWith("/");
+
 export interface RepoFile {
   path: string;
   tracked: boolean;

@@ -24,9 +24,9 @@ const shuttingDown = new WeakSet<CliRenderer>();
  * `destroy()` is idempotent, so a backstop that races an exit already in flight is harmless.
  * Destroying the renderer also resets the terminal title.
  *
- * @param renderer The renderer to tear down.
- * @param code The process exit code.
- * @param message A line to print on the restored screen, at its own severity.
+ * @param renderer - The renderer to tear down.
+ * @param code - The process exit code.
+ * @param message - A line to print on the restored screen, at its own severity.
  */
 export const exitAfterRestore = async (
   renderer: CliRenderer,
@@ -51,7 +51,7 @@ export const exitAfterRestore = async (
  * so the keymap's host seam and the dialog reach one action. The worktree-recovery exit and
  * the crash/signal backstops never route here, so they stay silent.
  *
- * @param renderer The renderer to tear down.
+ * @param renderer - The renderer to tear down.
  */
 export const quitWithUpdateNotice = (renderer: CliRenderer) => {
   const update = state.availableUpdate();
@@ -71,7 +71,7 @@ export const quitWithUpdateNotice = (renderer: CliRenderer) => {
  * crash handler, so without this the git poll keeps a process with no screen alive. A `closed` that
  * rejects after stet started its own shutdown belongs to that shutdown, which is already exiting.
  *
- * @param renderer The renderer whose output to watch.
+ * @param renderer - The renderer whose output to watch.
  */
 export const exitOnOutputFailure = async (renderer: CliRenderer) => {
   try {
@@ -102,7 +102,7 @@ export const exitOnOutputFailure = async (renderer: CliRenderer) => {
  * action, which skips every restore. A signal that arrives before setup finishes waits for it, then
  * restores the same way; a setup that fails has already torn itself down, so it just exits.
  *
- * @param pending The renderer `createCliRenderer` is still setting up.
+ * @param pending - The renderer `createCliRenderer` is still setting up.
  */
 export const exitOnSignals = (pending: Promise<CliRenderer>) => {
   const exitWhenReady = async (code: number) => {

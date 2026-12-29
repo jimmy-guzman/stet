@@ -11,7 +11,7 @@ const os = require("node:os");
 
 const forwardedSignals = ["SIGINT", "SIGTERM", "SIGHUP"];
 
-/** @param {string} target path of the platform binary to exec */
+/** @param {string} target - path of the platform binary to exec */
 const run = (target) => {
   const child = childProcess.spawn(target, process.argv.slice(2), {
     stdio: "inherit",
@@ -47,7 +47,7 @@ const packageName = `stet-${os.platform()}-${os.arch()}`;
 
 /**
  * Walks up from `dir` through each ancestor's `node_modules`, the way Node resolves a package.
- * @param {string} dir directory to start the search from
+ * @param {string} dir - directory to start the search from
  * @returns {string | undefined} the binary's path, or undefined when no ancestor has it
  */
 const findBinary = (dir) => {

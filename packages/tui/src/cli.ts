@@ -153,7 +153,7 @@ const refLabel = (ref: string, emptyTree: string) =>
 /**
  * The active scope, named for the header.
  *
- * @param emptyTree This repository's empty tree, so a ref holding stet's substitution reads as the
+ * @param emptyTree - This repository's empty tree, so a ref holding stet's substitution reads as the
  *   absence of a commit. Required rather than optional, because omitting it prints a bare 40- or
  *   64-character sha into the densest row in the app.
  */

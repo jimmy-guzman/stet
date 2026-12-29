@@ -22,7 +22,7 @@ const bareRepoName = (commonDir: string) => {
  * resets the title, so exit needs no write, and a refresh that lands while quit waits for the
  * restore must not write one either. Call it inside a reactive root.
  *
- * @param renderer The renderer whose terminal carries the title.
+ * @param renderer - The renderer whose terminal carries the title.
  */
 export const syncTerminalTitle = (renderer: CliRenderer) => {
   createEffect(() => {

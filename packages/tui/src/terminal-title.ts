@@ -44,6 +44,6 @@ export const syncTerminalTitle = (renderer: CliRenderer) => {
       dir;
 
     const segments = dir === repo ? [repo] : [dir, repo];
-    renderer.setTerminalTitle([...segments, "stet"].join(" · "));
+    renderer.setTerminalTitle(segments.join(" · "));
   });
 };

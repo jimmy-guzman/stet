@@ -60,16 +60,24 @@ import type { ActivityEventKind, ActivityLog } from "./git/activity";
 import type { Commit } from "./git/log";
 import { changedPathsDiffer, isNestedRepo, mergeChanged } from "./git/model";
 import type { ChangedFile, GitModel } from "./git/model";
-import { discoverRepos, orderRepos, pickerItemPath } from "./git/repos";
+import {
+  discoverRepos,
+  orderRepos,
+  pickerItemPath,
+  repoActivityAt,
+} from "./git/repos";
 import type { PickerItem } from "./git/repos";
 import { filterPathspecs } from "./git/search";
 import type { SearchMatch } from "./git/search";
 import { Git } from "./git/service";
 import { defaultExpandedDirectories, expandAncestorsForPath } from "./git/tree";
 import {
+  commonDirOf,
+  gitDirOf,
   mergeWorktreeSummaries,
   orderWorktrees,
   PEER_SUMMARY_MS,
+  reflogMtime,
   WORKTREE_ACTIVE_MS,
   worktreePathTails,
 } from "./git/worktree";
@@ -707,13 +715,25 @@ const createState = () => {
   // Directories whose child repositories the picker lists beside the worktrees: the launch
   // Directory when stet started in a directory of repos, plus `repos.roots` from the config.
   const [repoRoots, setRepoRoots] = tracked<readonly string[]>([]);
-  // The repositories under `repoRoots` other than the current one, ordered once on open.
+  // The current repository and the others under `repoRoots`, ordered once on open.
   const [repos, setRepos] = tracked<string[]>([]);
+  // The repository whose worktrees the picker lists, by its row's path: the current one, or one the
+  // User looks inside without switching to it.
+  const [pickerRepo, setPickerRepo] = tracked("");
+  // Stet picked the repository itself, on a launch in a directory of them, so the picker opens on
+  // The list to pick from until the user has.
+  const [reposFirst, setReposFirst] = tracked(false);
 
   // How much work sits in each worktree and when it last moved, keyed by worktree
   // Path. Repository-wide (not scoped to the active worktree), so a worktree switch
   // Leaves it valid. Written only by `refreshWorktreeSummaries`.
   const [worktreeSummaries, setWorktreeSummaries] = tracked<
+    Map<string, WorktreeSummary>
+  >(new Map());
+
+  // The same for another repository the picker looks inside. Apart from `worktreeSummaries`, whose
+  // Entries the deleted-worktree recovery reads as siblings of the current worktree.
+  const [peekSummaries, setPeekSummaries] = tracked<
     Map<string, WorktreeSummary>
   >(new Map());
 
@@ -1112,25 +1132,79 @@ const createState = () => {
     sessionsByRepo([...agentSessions().values()].flat(), repos())
   );
 
-  /** The agent sessions a picker row speaks for, the one it names first. */
+  const matchesSession = (session: Session) =>
+    // A substring: a session name is a sentence, which most short queries are a subsequence of.
+    session.name.toLowerCase().includes(worktreeComboboxQuery().toLowerCase());
+
+  /**
+   * The agent sessions a picker row speaks for, the one it names first. One the query matches leads,
+   * so a row found by a session's name shows that name and opens where that session works.
+   */
   const pickerItemSessions = (item: PickerItem) =>
-    (item.kind === "worktree"
-      ? agentSessions().get(item.worktree.path)
-      : repoSessions().get(item.path)) ?? [];
+    (
+      (item.kind === "worktree"
+        ? agentSessions().get(item.worktree.path)
+        : repoSessions().get(item.path)) ?? []
+    ).toSorted((a, b) => Number(matchesSession(b)) - Number(matchesSession(a)));
+
+  /**
+   * The current repository's row, or empty in folder mode, which has none. Found among the rows by the
+   * git dir it shares, because a bare clone's worktrees have no main checkout to be known by: its row
+   * would otherwise be a different path after every switch between them.
+   */
+  const currentRepo = createMemo(() => {
+    if (folderMode()) {
+      return "";
+    }
+
+    const named = mainWorktreePath() || gitModel().repoRoot;
+
+    if (repos().includes(named)) {
+      return named;
+    }
+
+    const dir = commonDirOf(gitModel().repoRoot);
+
+    return (
+      repos().find((repo) => dir !== undefined && commonDirOf(repo) === dir) ??
+      named
+    );
+  });
+
+  /**
+   * The checkout a picker row opens. A repository opens where the session it names works, since a row
+   * that names work must lead to it. With no session, the current one stays in its worktree.
+   */
+  const pickerTarget = (item: PickerItem) => {
+    if (item.kind === "worktree") {
+      return item.worktree.path;
+    }
+
+    return (
+      pickerItemSessions(item).find((session) => session.bare !== true)?.root ??
+      (item.path === currentRepo() ? gitModel().repoRoot : item.path)
+    );
+  };
+
+  /** When a picker row was last touched. */
+  const pickerItemActivityAt = (item: PickerItem) => {
+    if (item.kind === "repo") {
+      return repoActivityAt(item.path, currentRepo());
+    }
+
+    const { path } = item.worktree;
+
+    return (worktreeSummaries().get(path) ?? peekSummaries().get(path))
+      ?.lastActivityAt;
+  };
 
   // Every row of the open tab, or `undefined` while the worktree list is still loading (so the
   // Picker keeps its loading state).
-  const pickerItems = createMemo((): PickerItem[] | undefined => {
-    const list = worktrees();
-
-    if (list === undefined) {
-      return list;
-    }
-
-    return worktreePickerTab() === "repos"
+  const pickerItems = createMemo((): PickerItem[] | undefined =>
+    worktreePickerTab() === "repos"
       ? repos().map((path) => ({ kind: "repo", path }))
-      : list.map((worktree) => ({ kind: "worktree", worktree }));
-  });
+      : worktrees()?.map((worktree) => ({ kind: "worktree", worktree }))
+  );
 
   // The rows a query leaves. It matches a branch label and the path's distinguishing tail, so it can
   // Narrow by either. The prefix the worktrees share is deliberately not in the haystack: it is the
@@ -1150,25 +1224,9 @@ const createState = () => {
       (item) =>
         query === "" ||
         isSubsequence(query, textOf(item).toLowerCase()) ||
-        // A substring: a session name is a sentence, which most short queries are a subsequence of.
-        pickerItemSessions(item).some((session) =>
-          session.name.toLowerCase().includes(query)
-        )
+        pickerItemSessions(item).some(matchesSession)
     );
   });
-
-  // Tabs rather than one mixed list: a repo row and a worktree row act alike but answer different
-  // Questions, and a tab of its own gives an empty repos list room to say how to fill it.
-  const setPickerTab = (tab: "worktrees" | "repos") => {
-    batch(() => {
-      setWorktreePickerTab(tab);
-      setWorktreeComboboxIndex(0);
-    });
-  };
-
-  const cyclePickerTab = () => {
-    setPickerTab(worktreePickerTab() === "repos" ? "worktrees" : "repos");
-  };
 
   // --- coherent diff-pane snapshot (the freeze fix) ---
   const selectedFolderRevision = createMemo(() => {
@@ -3353,6 +3411,14 @@ const createState = () => {
   // The only writer of `worktreeSummaries`. Reached from two places: the picker's
   // Open (so a single-worktree repo, which the background poll skips, still fills
   // Its row) and the peer poll below.
+  // A picker opened during a switch can still list the repository left once the switch lands, and its
+  // Rows need their ages.
+  const keepForPicker = (summaries: ReadonlyMap<string, WorktreeSummary>) => {
+    if (worktreeComboboxOpen()) {
+      setPeekSummaries((peeked) => new Map([...peeked, ...summaries]));
+    }
+  };
+
   const refreshWorktreeSummaries = async (
     list: readonly Worktree[],
     root: string
@@ -3366,7 +3432,13 @@ const createState = () => {
 
       // A pass started before a switch would merge the old repository's worktrees into the new map,
       // Where the deleted-worktree recovery reads them as siblings.
-      if (epoch !== resetEpoch || root !== gitModel().repoRoot) {
+      if (epoch !== resetEpoch) {
+        return;
+      }
+
+      if (root !== gitModel().repoRoot) {
+        keepForPicker(mergeWorktreeSummaries(new Map(), summaries));
+
         return;
       }
 
@@ -3425,6 +3497,198 @@ const createState = () => {
     }
   };
 
+  // The read behind the worktrees on screen. A newer one, or leaving them, drops it with its git.
+  let pickerLoad = new AbortController();
+  onReset(() => {
+    pickerLoad.abort();
+  });
+  createEffect(() => {
+    if (!worktreeComboboxOpen()) {
+      pickerLoad.abort();
+      // The recency clock runs while anything here is fading, and nothing shows these now.
+      setPeekSummaries(new Map<string, WorktreeSummary>());
+    }
+  });
+
+  // The two tabs are two levels: the repositories, and the worktrees inside one. A query names rows
+  // Of one level, so it does not cross to the other.
+  const showPickerRepos = (highlight: string) => {
+    pickerLoad.abort();
+    batch(() => {
+      setWorktreePickerTab("repos");
+      setWorktreeComboboxQuery("");
+      setWorktreeComboboxIndex(Math.max(0, repos().indexOf(highlight)));
+    });
+  };
+
+  // How long another repository's worktrees wait for their ages. They order the rows, which never
+  // Move once shown, and nothing has polled them as it has the current repository's. It took 20ms to
+  // 100ms for most repositories and 240ms for 83 worktrees; one where `git status` takes seconds
+  // Gets the reflogs' order instead.
+  const PEEK_WAIT_MS = 500;
+
+  /** List a repository's worktrees in the picker, without switching to it. */
+  const showPickerWorktrees = (repo: string, highlight: string) => {
+    pickerLoad.abort();
+    pickerLoad = new AbortController();
+
+    const { signal } = pickerLoad;
+    const isCurrent = repo === currentRepo();
+    // A bare clone kept at `<folder>/.git` names a folder with no work tree as its repository.
+    const root = isCurrent ? gitModel().repoRoot : repo;
+
+    batch(() => {
+      // The retry for a prior list failure, as opening the picker is.
+      clearAlert("worktree-list");
+      setWorktreePickerTab("worktrees");
+      setPickerRepo(repo);
+      setWorktrees(undefined);
+      setWorktreeComboboxQuery("");
+      setWorktreeComboboxIndex(0);
+    });
+
+    // Ordered once: the rows read their ages live, but the order is fixed here, so a summary
+    // Landing while the picker is up can never reshuffle the list under the cursor.
+    const show = (
+      list: readonly Worktree[],
+      summaries: Map<string, WorktreeSummary>
+    ) => {
+      const ordered = orderWorktrees(list, summaries);
+
+      batch(() => {
+        setWorktrees(ordered);
+        // Only when no query has been typed while loading was in flight; a query filters the
+        // List, so the full-list position could be out of range. The input resets to 0 on type.
+        setWorktreeComboboxIndex(
+          worktreeComboboxQuery() === ""
+            ? Math.max(
+                0,
+                ordered.findIndex((worktree) => worktree.path === highlight)
+              )
+            : 0
+        );
+      });
+    };
+
+    const run = async () => {
+      try {
+        const all = await runtime.runPromise(
+          Git.use((git) => git.worktrees(root)),
+          { signal }
+        );
+
+        const list = all.filter((worktree) => !worktree.bare);
+
+        if (signal.aborted) {
+          return;
+        }
+
+        // Asked again: a switch can have landed since, and taken the polled ages with it.
+        if (isCurrent && repo === currentRepo()) {
+          show(list, worktreeSummaries());
+          void refreshWorktreeSummaries(list, root);
+
+          return;
+        }
+
+        const reading = runtime.runPromise(
+          Git.use((git) => git.worktreeSummaries(list, root)),
+          { signal }
+        );
+
+        const early = await Promise.race([reading, Bun.sleep(PEEK_WAIT_MS)]);
+
+        if (signal.aborted) {
+          return;
+        }
+
+        const summaries = mergeWorktreeSummaries(
+          new Map(),
+          early ??
+            list.map(({ path }) => ({
+              lastActivityAt: reflogMtime(path) || undefined,
+              path,
+            }))
+        );
+
+        setPeekSummaries(summaries);
+        show(list, summaries);
+
+        if (early === undefined) {
+          const late = await reading;
+
+          if (!signal.aborted) {
+            setPeekSummaries(mergeWorktreeSummaries(new Map(), late));
+          }
+        }
+      } catch (error) {
+        if (signal.aborted) {
+          return;
+        }
+
+        batch(() => {
+          setWorktrees([]);
+
+          // The repos need no worktree list, so a repository git cannot list still reaches the
+          // Others.
+          if (repos().some((other) => other !== repo)) {
+            showPickerRepos(repo);
+          } else {
+            setWorktreeComboboxOpen(false);
+          }
+
+          raise(
+            "worktree-list",
+            "error",
+            `couldn't list worktrees in ${nodePath.basename(repo)}: ${error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error)}`
+          );
+        });
+      }
+    };
+
+    void run();
+  };
+
+  /** Look inside the highlighted repository, or step back out to the list of them. */
+  const togglePickerLevel = () => {
+    if (worktreePickerTab() === "worktrees") {
+      showPickerRepos(pickerRepo());
+
+      return;
+    }
+
+    const item = worktreeComboboxResults()?.[worktreeComboboxIndex()];
+
+    if (item?.kind === "repo") {
+      showPickerWorktrees(
+        item.path,
+        item.path === currentRepo() ? gitModel().repoRoot : pickerTarget(item)
+      );
+    }
+  };
+
+  // The current repository is listed whether or not a root holds it, so the list always shows where
+  // The user is. Its own linked worktrees are inside it rather than beside it.
+  const listRepos = () => {
+    const found = discoverRepos(repoRoots());
+    const { repoRoot: root } = gitModel();
+    const dir = folderMode() ? undefined : commonDirOf(root);
+
+    if (dir === undefined) {
+      return orderRepos(found);
+    }
+
+    // The folder that holds a bare clone names the repository better than one of its worktrees does.
+    const current =
+      mainWorktreePath() ||
+      (found.find((repo) => gitDirOf(repo) === dir) ?? root);
+
+    return orderRepos(
+      [current, ...found.filter((repo) => commonDirOf(repo) !== dir)],
+      current
+    );
+  };
+
   const openWorktreePicker = () => {
     // A Git session's root lands with the startup load, which seeds the launch repository without
     // Checking for a switch, so no switch may start before it; folder mode seeds its root up front.
@@ -3440,110 +3704,25 @@ const createState = () => {
 
     batch(() => {
       setWorktreeComboboxOpen(true);
-      setWorktreeComboboxIndex(0);
-      setWorktreeComboboxQuery("");
-      setWorktrees(undefined);
+      // Opening is the retry for a prior list failure, so retire that alert before the attempt: on
+      // Success nothing re-raises and the stale error is gone, on failure the read raises it afresh.
+      // Only the list source: browsing the picker must not clear an unretried switch error, which is
+      // A separate lifecycle.
+      clearAlert("worktree-list");
       // The clock only ticks while something fades, so an idle session's `now` can be hours old,
       // And every age in the picker is measured against it.
       setNow(Date.now());
-      // Folder mode has no worktrees, so the repos tab is the only one with rows.
-      setWorktreePickerTab(folderMode() ? "repos" : "worktrees");
+      setRepos(listRepos());
+
+      // Folder mode has no worktrees of its own to open on.
+      if (folderMode() || reposFirst()) {
+        showPickerRepos(currentRepo());
+      } else {
+        showPickerWorktrees(currentRepo(), gitModel().repoRoot);
+      }
     });
 
-    if (folderMode()) {
-      batch(() => {
-        setRepos(orderRepos(discoverRepos(repoRoots())));
-        setWorktrees([]);
-      });
-      void refreshAgentSessions();
-
-      return;
-    }
-
-    loadWorktrees(gitModel().repoRoot);
     void refreshAgentSessions();
-  };
-
-  const loadWorktrees = (root: string) => {
-    const epoch = resetEpoch;
-    // Opening the picker is the retry for a prior list failure, so retire that alert before the
-    // Attempt: on success nothing re-raises and the stale error is gone, on failure the catch
-    // Below raises it afresh. Only the list source: browsing the picker must not clear an
-    // Unretried switch error, which is a separate lifecycle.
-    clearAlert("worktree-list");
-
-    const run = async () => {
-      try {
-        const list = await runtime.runPromise(
-          Git.use((git) => git.worktrees(root))
-        );
-
-        // The picker's rows, its highlight, and the summaries refresh it kicks all happen after this
-        // Await, so a reset that lands mid-list has to stop the lot: without this the refresh would
-        // Merely start late, capture the *new* epoch, and be waved through by its own guard. A switch
-        // Made meanwhile would get the old repository's rows.
-        if (epoch !== resetEpoch || root !== gitModel().repoRoot) {
-          return;
-        }
-
-        const selectable = list.filter((worktree) => !worktree.bare);
-        // Ordered once, here: the rows read their ages live from the summary map,
-        // But the order is fixed at open, so a summary landing while the picker is
-        // Up can never reshuffle the list under the cursor.
-        const ordered = orderWorktrees(selectable, worktreeSummaries());
-        const own = new Set(list.map((worktree) => worktree.path));
-
-        batch(() => {
-          setRepos(
-            orderRepos(
-              discoverRepos(repoRoots()).filter((repo) => !own.has(repo))
-            )
-          );
-          setWorktrees(ordered);
-          // Seed the highlight on the current worktree only when no query has been
-          // Typed while loading was in flight; a query filters the list, so the
-          // Full-list position could be out of range. The input resets to 0 on type.
-          setWorktreeComboboxIndex(
-            worktreeComboboxQuery() === "" &&
-              worktreePickerTab() === "worktrees"
-              ? Math.max(
-                  0,
-                  ordered.findIndex((worktree) => worktree.path === root)
-                )
-              : 0
-          );
-        });
-        void refreshWorktreeSummaries(ordered, root);
-      } catch (error) {
-        if (epoch !== resetEpoch || root !== gitModel().repoRoot) {
-          return;
-        }
-
-        // The repos tab needs no worktree list, so a repository git can no longer list still
-        // Reaches the others.
-        const others = orderRepos(
-          discoverRepos(repoRoots()).filter((repo) => repo !== root)
-        );
-
-        batch(() => {
-          if (others.length === 0) {
-            setWorktreeComboboxOpen(false);
-          } else {
-            setRepos(others);
-            setWorktrees([]);
-            setWorktreePickerTab("repos");
-          }
-
-          raise(
-            "worktree-list",
-            "error",
-            `couldn't list worktrees: ${error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error)}`
-          );
-        });
-      }
-    };
-
-    void run();
   };
 
   // Open the theme picker on the row of the theme rendering now (so it reads as
@@ -3950,6 +4129,8 @@ const createState = () => {
           setCommonDir(context.commonDir);
           setEmptyTree(context.emptyTree);
           setObjectFormat(context.objectFormat);
+
+          keepForPicker(worktreeSummaries());
           setWorktreeSummaries(new Map<string, WorktreeSummary>());
         }
 
@@ -4011,6 +4192,22 @@ const createState = () => {
       });
 
       return false;
+    }
+  };
+
+  const openPickerItem = async (item: PickerItem) => {
+    const target = pickerTarget(item);
+
+    await switchRoot(target, {
+      label:
+        item.kind === "worktree"
+          ? worktreeLabel(item.worktree)
+          : nodePath.basename(item.path),
+    });
+
+    // Where the user is, not whether the switch failed: a later pick can have replaced this one.
+    if (gitModel().repoRoot === target) {
+      setReposFirst(false);
     }
   };
 
@@ -4454,7 +4651,7 @@ const createState = () => {
 
     const worktreeAt = Math.max(
       0,
-      ...[...worktreeSummaries().values()].map(
+      ...[...worktreeSummaries().values(), ...peekSummaries().values()].map(
         (summary) => summary.lastActivityAt ?? 0
       )
     );
@@ -4666,8 +4863,12 @@ const createState = () => {
     setPlainReopen,
     activityLog,
     agentSessions,
+    openPickerItem,
+    pickerItemActivityAt,
     pickerItemSessions,
     pickerItems,
+    pickerRepo,
+    pickerTarget,
     availableUpdate,
     browsingOverlayOpen,
     canGoBack,
@@ -4698,7 +4899,7 @@ const createState = () => {
     cursorIndex,
     cursorLineNumber,
     cycleFind,
-    cyclePickerTab,
+    currentRepo,
     diffView,
     directoryRecencyByPath,
     dismissOverlay,
@@ -4848,7 +5049,7 @@ const createState = () => {
     setNow,
     setOverflow,
     setPendingRestore,
-    setPickerTab,
+    setReposFirst,
     setQuitConfirmOpen,
     setPreviewRows,
     setPreviewScrollTop,
@@ -4924,6 +5125,7 @@ const createState = () => {
     viewerScrollX,
     viewerSelection,
     viewerShowsPreview,
+    togglePickerLevel,
     worktreeComboboxIndex,
     worktreeComboboxOpen,
     worktreeComboboxQuery,

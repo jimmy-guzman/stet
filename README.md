@@ -24,7 +24,7 @@ Stet is the proofreader's mark for "let it stand": strike a word out, add dots b
 - Draws a PNG, JPEG, WebP, or GIF image above its type, dimensions, and size (a changed image shows its old and new versions side by side), shows any other binary file as that metadata alone, and opens either in the OS default app with `O`.
 - Finds text within the open file, and searches file contents across the repo, scoped to the changes or the whole tree.
 - Switches scope from a picker (all changes, staged, unstaged, since launch, or the last commit) and between git worktrees in place.
-- Opens a folder of repositories (such as `~/GitHub`) in the one whose `HEAD` moved most recently, and switches between them from the same picker.
+- Opens a folder of repositories (such as `~/GitHub`) in the one whose `HEAD` moved most recently, in any of its worktrees. The same picker lists them all, looks inside one with `tab`, and switches with `enter`.
 - Shows which worktree an agent is working in: the picker ranks worktrees by how recently each was touched (an edit, a commit, a checkout), busiest first, each with its age beside it.
 - Shows what each worktree is for: the picker names the Claude Code, opencode, or Codex session that works there. It also says when a Claude Code or opencode session is busy or waiting for you, in this repository or another one.
 - Watches the filesystem and refreshes as the agent changes files, keeping the current file and selection stable.

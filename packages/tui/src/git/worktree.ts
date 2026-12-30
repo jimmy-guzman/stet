@@ -1,4 +1,10 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import nodePath from "node:path";
 
 import { fileMtime } from "./model";
@@ -203,6 +209,14 @@ export const commonDirOf = (worktreePath: string): string | undefined => {
   }
 };
 
+const mtime = (path: string) => {
+  try {
+    return statSync(path).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
+
 /**
  * When git last moved HEAD here: a commit, checkout, reset, rebase, or the worktree's own creation.
  * The reflog's mtime answers all of them for the price of a stat, and unlike `index` it is never
@@ -212,16 +226,35 @@ export const commonDirOf = (worktreePath: string): string | undefined => {
 export const reflogMtime = (worktreePath: string) => {
   const gitDir = gitDirOf(worktreePath);
 
-  if (gitDir === undefined) {
-    return 0;
-  }
+  return gitDir === undefined ? 0 : mtime(`${gitDir}/logs/HEAD`);
+};
 
+// Any failure is an empty list: git removes the folder with the last worktree, and one repository
+// That cannot be read must not cost the others their order.
+const linkedGitDirs = (gitDir: string) => {
   try {
-    return statSync(`${gitDir}/logs/HEAD`).mtimeMs;
+    return readdirSync(`${gitDir}/worktrees`).map(
+      (name) => `${gitDir}/worktrees/${name}`
+    );
   } catch {
-    return 0;
+    return [];
   }
 };
+
+/**
+ * `reflogMtime` for a whole repository, by the git dir its worktrees share: the newest of its main
+ * checkout's and its linked worktrees', whose git dirs sit in that one. The work is mostly in linked
+ * worktrees, which leave the main checkout's reflog alone. A linked worktree's own git dir answers
+ * for itself only.
+ */
+export const repoReflogMtime = (gitDir: string | undefined) =>
+  gitDir === undefined
+    ? 0
+    : Math.max(
+        ...[gitDir, ...linkedGitDirs(gitDir)].map((dir) =>
+          mtime(`${dir}/logs/HEAD`)
+        )
+      );
 
 /**
  * The most recent of everything that counts as work in a worktree: an uncommitted edit (a changed

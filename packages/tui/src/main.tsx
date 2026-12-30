@@ -329,6 +329,7 @@ try {
     state.setRepoRoots(
       context.home === undefined ? configRoots : [context.home, ...configRoots]
     );
+    state.setReposFirst(context.home !== undefined);
     // The launch repository's identity goes in with the ref before the first paint, so `cliBaseRef`
     // Reads the named ref from the start rather than only once the load lands.
     state.setCommonDir(launchCommonDir);

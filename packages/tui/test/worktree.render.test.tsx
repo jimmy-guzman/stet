@@ -698,7 +698,7 @@ describe("worktree picker", () => {
     }
   }, 20_000);
 
-  test("lists sibling repositories under the worktrees and switches to one", async () => {
+  test("lists sibling repositories one level up and switches to one", async () => {
     const home = createFixtureRepo("stet-picker-home-", { "x.txt": "x\n" });
     const current = path.join(home, "current-repo");
     const sibling = path.join(home, "sibling-repo");
@@ -727,21 +727,21 @@ describe("worktree picker", () => {
       await settleUntil("app chrome", (frame) => frame.includes("q quit"));
       mockInput.pressKey("w");
 
-      const worktreesTab = await settleUntil("worktrees tab", (frame) =>
-        frame.includes("[worktrees] ·  repos")
+      const inside = await settleUntil(
+        "the current repo's worktrees",
+        (frame) => frame.includes(" repos  · [current-repo]")
       );
 
-      // Repos live on their own tab, so the worktrees tab never lists one.
-      expect(worktreesTab).not.toContain("sibling-repo");
+      expect(inside).not.toContain("sibling-repo");
       mockInput.pressTab();
-      await settleUntil("repo row", (frame) => frame.includes("sibling-repo"));
 
-      // The current repository is already listed as its worktree, never again as a repo row.
-      expect(
-        state
-          .worktreeComboboxResults()
-          ?.map((item) => (item.kind === "repo" ? item.path : ""))
-      ).toEqual([sibling]);
+      const repos = await settleUntil("repo rows", (frame) =>
+        frame.includes("sibling-repo")
+      );
+
+      // It opens on the repository the user is in, which the second tab names.
+      expect(repos).toContain("[repos] ·  current-repo ");
+      expect(repos).toMatch(/● current-repo/u);
       await mockInput.typeText("sibling");
       await settleUntil(
         "one repo match",
@@ -785,13 +785,7 @@ describe("worktree picker", () => {
       setSystemTime(new Date(Date.now() + 60 * 60_000));
       mockInput.pressKey("w");
 
-      const row = await settleUntil("repo row", (frame) =>
-        frame.includes("sibling-repo")
-      );
-
-      expect(
-        row.split("\n").find((line) => line.includes("sibling-repo"))
-      ).toContain("1h");
+      await settleUntil("repo row", (frame) => /sibling-repo +1h/u.test(frame));
     } finally {
       renderer.destroy();
     }
@@ -1108,16 +1102,95 @@ describe("worktree picker", () => {
     }
   }, 20_000);
 
-  test("clicking a tab name switches the picker's tab", async () => {
-    const repoRoot = createFixtureRepo("stet-picker-click-", {
-      "a.txt": "a\n",
-    });
+  test("clicking the tabs and a row's › moves between repositories and worktrees", async () => {
+    const home = createFixtureRepo("stet-picker-click-", { "x.txt": "x\n" });
+
+    for (const name of ["current-repo", "sibling-repo"]) {
+      mkdirSync(path.join(home, name));
+      runGit(path.join(home, name), ["init", "-b", `${name}-branch`]);
+      runGit(path.join(home, name), ["commit", "--allow-empty", "-m", "init"]);
+    }
 
     const scope = { kind: "all", ref: "HEAD" } as const;
-
-    seedState(await loadModel(repoRoot, scope), scope);
+    const current = path.join(home, "current-repo");
+    seedState(await loadModel(current, scope), scope);
+    state.setRepoRoots([home]);
 
     const { renderer, renderOnce, captureCharFrame, mockInput, mockMouse } =
+      await testRender(() => <App />, { height: 30, width: 120 });
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    const click = async (line: RegExp, text: string) => {
+      const lines = captureCharFrame().split("\n");
+      const y = lines.findIndex((candidate) => line.test(candidate));
+      const row = lines[y] ?? "";
+      await mockMouse.click(
+        Bun.stringWidth(row.slice(0, row.lastIndexOf(text))),
+        y
+      );
+    };
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+      mockInput.pressKey("w");
+      await settleUntil("worktrees", (frame) =>
+        /● current-repo-branch/u.test(frame)
+      );
+
+      await click(/· \[current-repo\]/u, "repos");
+      await settleUntil("repos", (frame) => /● current-repo +/u.test(frame));
+
+      const sibling = captureCharFrame()
+        .split("\n")
+        .findIndex((line) => /sibling-repo +now/u.test(line));
+
+      await mockMouse.moveTo(60, sibling);
+      await settleUntil("the way in", (frame) =>
+        /sibling-repo +now +›/u.test(frame)
+      );
+      await click(/sibling-repo +now +›/u, "›");
+
+      const inside = await settleUntil("inside the sibling", (frame) =>
+        frame.includes("sibling-repo-branch")
+      );
+
+      expect(inside).toContain(" repos  · [sibling-repo]");
+      expect(state.repoRoot()).toBe(current);
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("tab looks inside another repository, and only enter goes there", async () => {
+    const home = createFixtureRepo("stet-picker-peek-", { "x.txt": "x\n" });
+    const current = path.join(home, "current-repo");
+    const other = path.join(home, "other-repo");
+
+    for (const repo of [current, other]) {
+      mkdirSync(repo);
+      runGit(repo, ["init"]);
+      runGit(repo, ["commit", "--allow-empty", "-m", "init"]);
+    }
+
+    const login = path.join(other, ".login");
+    const billing = path.join(other, ".billing");
+    runGit(other, ["worktree", "add", "-b", "fix-login", login]);
+    runGit(other, ["worktree", "add", "-b", "add-billing", billing]);
+    // An edit git has not recorded: the reflogs alone would rank this worktree below the others.
+    writeFileSync(path.join(login, "new.ts"), "export {}\n");
+
+    const later = new Date(Date.now() + 5000);
+    utimesSync(path.join(login, "new.ts"), later, later);
+    setClaudeSessions([
+      { cwd: billing, name: "Add invoices", startedAt: 1, status: "waiting" },
+    ]);
+
+    const scope = { kind: "all", ref: "HEAD" } as const;
+    seedState(await loadModel(current, scope), scope);
+    state.setRepoRoots([home]);
+
+    const { renderer, renderOnce, captureCharFrame, mockInput } =
       await testRender(() => <App />, { height: 30, width: 120 });
 
     const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
@@ -1125,29 +1198,102 @@ describe("worktree picker", () => {
     try {
       await settleUntil("app chrome", (frame) => frame.includes("q quit"));
       mockInput.pressKey("w");
+      await settleUntil("worktrees", (frame) => /● m\w+ +/u.test(frame));
+      mockInput.pressTab();
+      await settleUntil("the named repo", (frame) =>
+        /other-repo +Add invoices +waiting/u.test(frame)
+      );
+      await mockInput.typeText("other");
+      // The path is where enter goes: the worktree the named session works in.
+      await settleUntil("its session's worktree", (frame) =>
+        frame.includes("other-repo/.billing")
+      );
+      mockInput.pressTab();
 
-      const picker = await settleUntil("worktrees tab", (frame) =>
-        frame.includes("[worktrees] ·  repos")
+      const inside = await settleUntil("inside the other repo", (frame) =>
+        frame.includes("fix-login")
       );
 
-      const lines = picker.split("\n");
+      expect(inside).toContain(" repos  · [other-repo]");
+      // The typed text named a repository, so it does not filter the worktrees.
+      expect(state.worktreeComboboxQuery()).toBe("");
+      expect(inside).toContain("switch worktree…");
+      expect(inside).toContain("other-repo/.billing");
+      expect(
+        state
+          .worktreeComboboxResults()
+          ?.map((item) => (item.kind === "worktree" ? item.worktree.path : ""))
+          .at(0)
+      ).toBe(login);
 
-      const y = lines.findIndex((line) =>
-        line.includes("[worktrees] ·  repos")
+      mockInput.pressTab();
+      await settleUntil("back out, on the same repo", (frame) =>
+        frame.includes("[repos] ·  other-repo ")
       );
+      mockInput.pressEscape();
+      await settleUntil("closed", () => !state.worktreeComboboxOpen());
+      expect(state.repoRoot()).toBe(current);
 
-      await mockMouse.click(lines[y]?.indexOf(" repos ") ?? 0, y);
-
-      await settleUntil("repos tab", (frame) =>
-        frame.includes(" worktrees  · [repos]")
+      mockInput.pressKey("w");
+      await settleUntil("worktrees again", (frame) =>
+        frame.includes("[current-repo]")
       );
-      expect(state.worktreePickerTab()).toBe("repos");
+      mockInput.pressTab();
+      await mockInput.typeText("invoices");
+      await settleUntil(
+        "one match",
+        () => state.worktreeComboboxResults()?.length === 1
+      );
+      mockInput.pressEnter();
+      await settleUntil("landed", () => state.repoRoot() === billing);
     } finally {
       renderer.destroy();
     }
   }, 20_000);
 
-  test("an empty repos tab says how to fill it", async () => {
+  test("enter waits for the worktrees of the repository just looked into", async () => {
+    const home = createFixtureRepo("stet-picker-early-", { "x.txt": "x\n" });
+
+    for (const name of ["current-repo", "other-repo"]) {
+      mkdirSync(path.join(home, name));
+      runGit(path.join(home, name), ["init"]);
+      runGit(path.join(home, name), ["commit", "--allow-empty", "-m", "init"]);
+    }
+
+    const scope = { kind: "all", ref: "HEAD" } as const;
+    const other = path.join(home, "other-repo");
+    seedState(await loadModel(path.join(home, "current-repo"), scope), scope);
+    state.setRepoRoots([home]);
+
+    const { renderer, renderOnce, captureCharFrame, mockInput } =
+      await testRender(() => <App />, { height: 30, width: 120 });
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+      mockInput.pressKey("w");
+      await settleUntil("worktrees", (frame) => frame.includes("[current-"));
+      mockInput.pressTab();
+      await mockInput.typeText("other");
+      await settleUntil(
+        "one match",
+        () => state.worktreeComboboxResults()?.length === 1
+      );
+      mockInput.pressTab();
+      mockInput.pressEnter();
+      expect(state.worktrees()).toBeUndefined();
+      expect(state.worktreeComboboxOpen()).toBe(true);
+
+      await settleUntil("its worktrees", () => state.worktrees() !== undefined);
+      mockInput.pressEnter();
+      await settleUntil("landed", () => state.repoRoot() === other);
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("without roots the repos tab lists the current one and says how to add others", async () => {
     const repoRoot = createFixtureRepo("stet-picker-empty-", {
       "a.txt": "a\n",
     });
@@ -1165,12 +1311,15 @@ describe("worktree picker", () => {
       await settleUntil("app chrome", (frame) => frame.includes("q quit"));
       mockInput.pressKey("w");
       await settleUntil("worktrees tab", (frame) =>
-        frame.includes("[worktrees] ·  repos")
+        frame.includes(" repos  · [stet-picker-empty-")
       );
       mockInput.pressTab();
-      await settleUntil("empty repos hint", (frame) =>
+
+      const repos = await settleUntil("repos hint", (frame) =>
         frame.includes("set repos.roots in the config")
       );
+
+      expect(repos).toMatch(/● stet-picker-empty-/u);
     } finally {
       renderer.destroy();
     }

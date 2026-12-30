@@ -4,7 +4,6 @@ import type { ScrollBoxRenderable } from "@opentui/core";
 import { batch, createEffect, createMemo, Index, Show } from "solid-js";
 
 import { recencyFraction } from "@/git/activity";
-import { pickerItemPath, repoActivityAt } from "@/git/repos";
 import type { PickerItem } from "@/git/repos";
 import { WORKTREE_ACTIVE_MS } from "@/git/worktree";
 import type { Session } from "@/sessions/model";
@@ -27,6 +26,10 @@ const MARKER_CELLS = 2;
 const AGE_CELLS = 4;
 const GAP = 2;
 const LABEL_MIN = 8;
+
+// A repository row ends in the `›` that looks inside it, for the mouse: the tab naming it cannot
+// Serve there, since the pointer moves the highlight on its way up to it.
+const INSIDE_CELLS = 2;
 
 // `waiting` is the widest state.
 const STATE_CELLS = 7;
@@ -59,11 +62,18 @@ const itemLabel = (item: PickerItem) =>
     ? worktreeLabel(item.worktree)
     : nodePath.basename(item.path);
 
-// What the marker and the age leave of a row.
+const inRepos = () => state.worktreePickerTab() === "repos";
+
+// What the marker, the age, and a repository's way in leave of a row.
 const flexibleCells = () =>
   Math.max(
     LABEL_MIN,
-    state.overlayWidth() - CHROME_CELLS - MARKER_CELLS - GAP - AGE_CELLS
+    state.overlayWidth() -
+      CHROME_CELLS -
+      MARKER_CELLS -
+      GAP -
+      AGE_CELLS -
+      (inRepos() ? INSIDE_CELLS : 0)
   );
 
 // How many more sessions are open than the one a row names.
@@ -121,7 +131,7 @@ const detailPath = () => {
   return item === undefined
     ? ""
     : truncateLeft(
-        collapseHome(pickerItemPath(item)),
+        collapseHome(state.pickerTarget(item)),
         state.overlayWidth() - CHROME_CELLS
       );
 };
@@ -149,24 +159,41 @@ const ageColor = (at: number | undefined) => {
     : lerpHex(theme.colors.recency.fresh, theme.colors.recency.aged, fraction);
 };
 
-const TABS = ["worktrees", "repos"] as const;
+// The repository the second tab names: the one the picker is inside, or the one `⇥` would enter.
+const insideName = () => {
+  const item = highlighted();
 
-// An empty repos tab names what fills it: with no roots there is nothing stet could have found.
+  if (!inRepos()) {
+    return nodePath.basename(state.pickerRepo());
+  }
+
+  return item === undefined ? "" : itemLabel(item);
+};
+
+// The cells of the row the tabs share that the name does not get: the first tab, the separator, and
+// The name's own brackets.
+const TAB_CELLS = " repos ".length + " · ".length + "[]".length;
+
 const emptyText = () => {
   if (state.worktreeComboboxQuery() !== "") {
     return "no matches";
   }
 
-  if (state.worktreePickerTab() === "worktrees") {
-    return "no worktrees";
-  }
+  return inRepos() ? "no repositories" : "no worktrees";
+};
 
-  return state.repoRoots().length === 0
-    ? "no repositories: set repos.roots in the config"
-    : "no other repositories";
+const hint = () => {
+  const inside = highlighted() === undefined ? "" : "⇥ worktrees · ";
+
+  return `${inRepos() ? inside : "⇥ repos · "}↑↓ navigate · ⏎ switch · esc close`;
 };
 
 const onInput = (value: string) => {
+  // Changing tab clears the text from state, and the input reports that as typing.
+  if (value === state.worktreeComboboxQuery()) {
+    return;
+  }
+
   batch(() => {
     state.setWorktreeComboboxQuery(value);
     state.setWorktreeComboboxIndex(0);
@@ -174,10 +201,15 @@ const onInput = (value: string) => {
 };
 
 const switchTo = (item: PickerItem) => {
-  void state.switchRoot(pickerItemPath(item), { label: itemLabel(item) });
+  void state.openPickerItem(item);
 };
 
 const onSubmit = () => {
+  // Still loading: there is no row yet, which is not the same as none to choose.
+  if (state.worktreeComboboxResults() === undefined) {
+    return;
+  }
+
   const item = highlighted();
 
   if (item === undefined) {
@@ -191,6 +223,13 @@ export const WorktreeCombobox = () => {
   let worktreeComboboxRef: ScrollBoxRenderable | undefined;
   const bar = scrollboxBar();
   const columns = createMemo(sessionColumns);
+
+  // A list keeps the height of the one before it while it loads, which is most often a few frames, so
+  // Looking inside a repository does not shrink the box and grow it back.
+  const rowCount = createMemo<number>(
+    (previous) => state.worktreeComboboxResults()?.length ?? previous,
+    1
+  );
 
   createEffect(() => {
     worktreeComboboxRef?.scrollChildIntoView(
@@ -213,11 +252,8 @@ export const WorktreeCombobox = () => {
       <input
         focused
         width="100%"
-        placeholder={
-          state.worktreePickerTab() === "repos"
-            ? "switch repository…"
-            : "switch worktree…"
-        }
+        value={state.worktreeComboboxQuery()}
+        placeholder={inRepos() ? "switch repository…" : "switch worktree…"}
         backgroundColor={theme.colors.surface.panel}
         focusedBackgroundColor={theme.colors.surface.panel}
         textColor={theme.colors.text.primary}
@@ -232,28 +268,35 @@ export const WorktreeCombobox = () => {
         paddingLeft={1}
         backgroundColor={theme.colors.surface.panel}
       >
-        <Index each={TABS}>
-          {(tab, index) => (
-            <box flexDirection="row" flexShrink={0}>
-              <Show when={index > 0}>
-                <text selectable={false} fg={theme.colors.text.faint}>
-                  {" · "}
-                </text>
-              </Show>
-              <ActionText
-                label={tabLabel(tab(), state.worktreePickerTab() === tab())}
-                fg={
-                  state.worktreePickerTab() === tab()
-                    ? theme.colors.text.strong
-                    : theme.colors.text.faint
-                }
-                onPress={() => {
-                  state.setPickerTab(tab());
-                }}
-              />
-            </box>
-          )}
-        </Index>
+        <ActionText
+          label={tabLabel("repos", inRepos())}
+          fg={inRepos() ? theme.colors.text.strong : theme.colors.text.faint}
+          onPress={() => {
+            if (!inRepos()) {
+              state.togglePickerLevel();
+            }
+          }}
+        />
+        <Show when={insideName() !== ""}>
+          <text selectable={false} fg={theme.colors.text.faint}>
+            {" · "}
+          </text>
+          <ActionText
+            label={tabLabel(
+              truncate(
+                insideName(),
+                state.overlayWidth() - CHROME_CELLS - TAB_CELLS
+              ),
+              !inRepos()
+            )}
+            fg={inRepos() ? theme.colors.text.faint : theme.colors.text.strong}
+            onPress={() => {
+              if (inRepos()) {
+                state.togglePickerLevel();
+              }
+            }}
+          />
+        </Show>
       </box>
       <scrollbox
         ref={(el) => {
@@ -261,10 +304,7 @@ export const WorktreeCombobox = () => {
           bar.ref(el);
         }}
         width="100%"
-        height={Math.min(
-          12,
-          Math.max(1, state.worktreeComboboxResults()?.length ?? 1)
-        )}
+        height={Math.min(12, Math.max(1, rowCount()))}
         scrollbarOptions={bar.options()}
         onMouseDown={bar.onMouseDown}
         onMouseUp={bar.onMouseUp}
@@ -288,21 +328,19 @@ export const WorktreeCombobox = () => {
             {/* Id-by-index is required: reordering must never change a live renderable's id */}
             <Index each={state.worktreeComboboxResults()}>
               {(item, index) => {
-                const path = () => pickerItemPath(item());
+                // A repo's age is a read of its reflogs. A memo, so the clock's ticks re-read `now`
+                // And not the filesystem.
+                const activityAt = createMemo(() =>
+                  state.pickerItemActivityAt(item())
+                );
 
-                // A repo's age is its reflog's mtime, read once per row: the worktree summaries
-                // Only cover the current repository. A memo, so the clock's ticks re-read `now` and
-                // Not the filesystem.
-                const activityAt = createMemo(() => {
+                const current = () => {
                   const row = item();
 
-                  return row.kind === "worktree"
-                    ? state.worktreeSummaries().get(row.worktree.path)
-                        ?.lastActivityAt
-                    : repoActivityAt(row.path);
-                });
-
-                const current = () => path() === repoRoot();
+                  return row.kind === "repo"
+                    ? row.path === state.currentRepo()
+                    : row.worktree.path === repoRoot();
+                };
 
                 const badges = () => badgesOf(item());
 
@@ -457,6 +495,31 @@ export const WorktreeCombobox = () => {
                         </text>
                       </Show>
                     </box>
+                    <Show when={inRepos()}>
+                      <box
+                        width={INSIDE_CELLS}
+                        flexShrink={0}
+                        flexDirection="row"
+                        justifyContent="flex-end"
+                        onMouseDown={(event) => {
+                          leftPress(() => {
+                            event.stopPropagation();
+                            state.setWorktreeComboboxIndex(index);
+                            state.togglePickerLevel();
+                          })(event);
+                        }}
+                      >
+                        <Show when={index === state.worktreeComboboxIndex()}>
+                          <text
+                            selectable={false}
+                            wrapMode="none"
+                            fg={theme.colors.text.secondary}
+                          >
+                            ›
+                          </text>
+                        </Show>
+                      </box>
+                    </Show>
                   </box>
                 );
               }}
@@ -464,7 +527,15 @@ export const WorktreeCombobox = () => {
           </Show>
         </Show>
       </scrollbox>
-      {/* Where the highlighted worktree actually lives. Fixed height whether or not a row is
+      {/* The list can only hold the current repository until roots name others. */}
+      <Show when={inRepos() && state.repoRoots().length === 0}>
+        <box height={1} paddingLeft={1}>
+          <text wrapMode="none" fg={theme.colors.text.muted}>
+            set repos.roots in the config to list others
+          </text>
+        </box>
+      </Show>
+      {/* Where the highlighted row opens. Fixed height whether or not a row is
           highlighted (loading, no matches), so the overlay never shifts under the hint. */}
       <box
         height={1}
@@ -481,9 +552,7 @@ export const WorktreeCombobox = () => {
         paddingLeft={1}
         backgroundColor={theme.colors.surface.panel}
       >
-        <text fg={theme.colors.text.muted}>
-          {`⇥ ${state.worktreePickerTab() === "repos" ? "worktrees" : "repos"} · ↑↓ navigate · ⏎ switch · esc close`}
-        </text>
+        <text fg={theme.colors.text.muted}>{hint()}</text>
       </box>
     </box>
   );

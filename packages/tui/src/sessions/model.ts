@@ -15,6 +15,8 @@ export interface Session {
   open: boolean;
   /** The checkout the session's folder belongs to, as a real path. */
   root: string;
+  /** Its folder holds a bare clone: nothing is checked out there, so there is nothing to open. */
+  bare?: boolean;
   /** Only what the agent reported: an idle or unknown state is absent, never guessed. */
   state: "busy" | "waiting" | undefined;
   /** When it started, or for a stored session, when it was last used. */
@@ -140,7 +142,11 @@ export const sessionsByRepo = (
 
   const placed = sessions
     .filter((session) => session.open)
-    .toSorted(byUrgency)
+    // The row opens where the session it names works, so one with nothing to open comes last.
+    .toSorted(
+      (a, b) =>
+        Number(a.bare ?? false) - Number(b.bare ?? false) || byUrgency(a, b)
+    )
     .flatMap((session) => {
       const row = rowOf(session.root);
 

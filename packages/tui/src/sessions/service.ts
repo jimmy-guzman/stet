@@ -5,6 +5,7 @@ import { Clock, Context, Effect, Layer, Option } from "effect";
 import { Process } from "@/process";
 
 import { readClaudeSessions } from "./claude";
+import { readCodexSessions } from "./codex";
 import type { Session } from "./model";
 import {
   hasPending,
@@ -37,8 +38,7 @@ export const SessionsLive = Layer.effect(
   Effect.gen(function* sessionsLive() {
     const process = yield* Process;
 
-    // Each agent's own command is the interface it supports for this; its files change shape. Run
-    // From home, so browsing a repository never has an agent read that repository's settings.
+    // An agent's own command is the interface it supports for this, where it has one. Run from home, so browsing a repository never has an agent read that repository's settings.
     const run = (...command: string[]) =>
       process
         .run(command, homedir())
@@ -90,8 +90,14 @@ export const SessionsLive = Layer.effect(
       return parseOpencodeSessions(sessions, { now, running });
     });
 
+    const codex = Clock.currentTimeMillis.pipe(
+      Effect.flatMap((now) =>
+        Effect.tryPromise(async () => await readCodexSessions(now))
+      )
+    );
+
     return {
-      list: Effect.all([orNone(claude), orNone(opencode)], {
+      list: Effect.all([orNone(claude), orNone(opencode), orNone(codex)], {
         concurrency: "unbounded",
       }).pipe(Effect.map((sessions) => sessions.flat())),
     };

@@ -1,11 +1,7 @@
 import { Option, Schema } from "effect";
 
-import { describeSession } from "./model";
+import { describeSession, STORED_MS } from "./model";
 import type { Session } from "./model";
-
-// Long enough that a worktree left for a week keeps its name, short enough that a folder used once
-// Does not carry an old one forever.
-const STORED_MS = 14 * 24 * 60 * 60 * 1000;
 
 const decodeList = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ data: Schema.Array(Schema.Json) }))

@@ -18,6 +18,7 @@ import { setAppearance, setSelection } from "@/theme/active";
 import { restoreRegistry } from "@/theme/registry";
 
 import {
+  clearCodexThreads,
   holdClaude,
   installFakeAgents,
   removeFakeAgents,
@@ -42,6 +43,7 @@ beforeEach(() => {
   setSystemTime();
   holdClaude(false);
   setClaudeSessions([]);
+  clearCodexThreads();
   setOpencodeReplies({ "service status": "stopped" });
   Object.assign(themes, bundledLoaders);
   state.resetState();

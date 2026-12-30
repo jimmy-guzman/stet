@@ -1,9 +1,15 @@
 import { existsSync, realpathSync } from "node:fs";
 import nodePath from "node:path";
 
+/**
+ * How long a stored session names a checkout after its last use. Long enough that a worktree left
+ * for a week keeps its name, short enough that a folder used once does not carry an old one forever.
+ */
+export const STORED_MS = 14 * 24 * 60 * 60 * 1000;
+
 export interface Session {
   name: string;
-  /** False for a stored session that may be closed: opencode does not say which ones are open. */
+  /** False for a stored session that may be closed: opencode and Codex do not say which ones are open. */
   open: boolean;
   /** The checkout the session's folder belongs to, as a real path. */
   root: string;

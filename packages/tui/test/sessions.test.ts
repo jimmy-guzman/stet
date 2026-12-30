@@ -1,14 +1,18 @@
 import { expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import { runtime } from "@/runtime";
 import { readClaudeSessions } from "@/sessions/claude";
+import { readCodexSessions } from "@/sessions/codex";
 import { sessionsByRoot } from "@/sessions/model";
 import { parseOpencodeSessions } from "@/sessions/opencode";
 import { Sessions } from "@/sessions/service";
 
 import {
+  codexFiles,
+  corruptCodexDatabase,
   createFixtureRepo,
   holdClaude,
   opencodeCommands,
@@ -16,6 +20,7 @@ import {
   setClaudeOutput,
   setClaudeSessions,
   setClaudeTranscript,
+  setCodexThreads,
   setOpencodeReplies,
 } from "./helpers";
 
@@ -353,3 +358,228 @@ test("an agent slower than the timeout costs only its own names", async () => {
 
   expect(await listNames()).toEqual(["from opencode"]);
 }, 10_000);
+
+test("codex names come from the sessions its resume list shows", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  setCodexThreads([
+    { cwd: repo, name: "named", updatedAt: NOW },
+    { cwd: repo, name: "", preview: "first message", updatedAt: NOW - DAY },
+    { cwd: repo, name: "last day", updatedAt: NOW - 14 * DAY },
+    { cwd: repo, name: "too old", updatedAt: NOW - 14 * DAY - 1000 },
+    { archived: 1, cwd: repo, name: "archived", updatedAt: NOW },
+    { cwd: repo, name: "codex exec", source: "exec", updatedAt: NOW },
+    { cwd: repo, name: "agent", source: '{"subagent":{}}', updatedAt: NOW },
+    { attachedTo: "parent", cwd: repo, name: "attached", updatedAt: NOW },
+    { cwd: repo, preview: "", updatedAt: NOW },
+  ]);
+
+  expect(await readCodexSessions(NOW)).toEqual(
+    [
+      session("named", NOW, undefined, false),
+      session("first message", NOW - DAY, undefined, false),
+      session("last day", NOW - 14 * DAY, undefined, false),
+    ].map((expected) => ({ ...expected, root: repo }))
+  );
+});
+
+test("a codex session belongs to the last worktree its commands ran in", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const first = path.join(repo, "first tree");
+  const last = path.join(repo, "last tree");
+  runGit(repo, ["worktree", "add", "-b", "first", first]);
+  runGit(repo, ["worktree", "add", "-b", "last", last]);
+  setCodexThreads([
+    { cwd: repo, name: "moved", ranIn: [first, last, repo], updatedAt: NOW },
+    { cwd: repo, name: "stayed", ranIn: [repo], updatedAt: NOW - 1000 },
+    { cwd: first, name: "in first", ranIn: [last], updatedAt: NOW - 2000 },
+  ]);
+
+  const sessions = await readCodexSessions(NOW);
+
+  expect(sessions.map(({ name, root }) => [name, root])).toEqual([
+    ["moved", last],
+    ["stayed", repo],
+    ["in first", first],
+  ]);
+});
+
+test.each([true, false])(
+  "reading codex sessions adds no file beside its database (running: %p)",
+  async (running) => {
+    const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+    setCodexThreads([{ cwd: repo, name: "a", updatedAt: NOW }], { running });
+
+    const before = codexFiles();
+
+    expect(await readCodexSessions(NOW)).toHaveLength(1);
+    expect(codexFiles()).toEqual(before);
+  }
+);
+
+test("codex's newest database layout is the one read", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  setCodexThreads([{ cwd: repo, name: "stale", updatedAt: NOW }], {
+    file: "state_9.sqlite",
+  });
+  setCodexThreads([{ cwd: repo, name: "current", updatedAt: NOW }], {
+    file: "state_10.sqlite",
+  });
+
+  const sessions = await readCodexSessions(NOW);
+
+  expect(sessions.map(({ name }) => name)).toEqual(["current"]);
+});
+
+test("an unreadable codex database costs only codex's names", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  setClaudeSessions([{ cwd: repo, name: "from claude", startedAt: 1 }]);
+  setCodexThreads([{ cwd: repo, name: "from codex", updatedAt: Date.now() }]);
+
+  expect(await listNames()).toEqual(["from claude", "from codex"]);
+
+  corruptCodexDatabase();
+
+  expect(await listNames()).toEqual(["from claude"]);
+});
+
+test("a folder url that names no local path leaves the earlier worktree", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const linked = path.join(repo, ".wt");
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
+  setCodexThreads([
+    {
+      cwd: repo,
+      name: "moved",
+      ranIn: [linked, "file://another-host/repo", "file:///a%2Fb"],
+      updatedAt: NOW,
+    },
+  ]);
+
+  const sessions = await readCodexSessions(NOW);
+
+  expect(sessions.map(({ root }) => root)).toEqual([linked]);
+});
+
+test("a codex session whose worktree was removed names no other checkout", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const first = path.join(repo, "first");
+  const removed = path.join(repo, "removed");
+  runGit(repo, ["worktree", "add", "-b", "first", first]);
+  setCodexThreads([
+    { cwd: repo, name: "done", ranIn: [first, removed, repo], updatedAt: NOW },
+  ]);
+
+  expect(await readCodexSessions(NOW)).toEqual([]);
+});
+
+test("a session names its worktree however many newer ones started beside it", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const linked = path.join(repo, ".wt");
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
+  setCodexThreads([
+    { cwd: repo, name: "quiet", ranIn: [linked], updatedAt: NOW - DAY },
+    ...Array.from({ length: 60 }, (_, index) => ({
+      cwd: repo,
+      name: `busy ${index}`,
+      updatedAt: NOW,
+    })),
+  ]);
+
+  const sessions = await readCodexSessions(NOW);
+
+  expect(
+    sessions.filter(({ root }) => root === linked).map(({ name }) => name)
+  ).toEqual(["quiet"]);
+});
+
+test("a codex session whose only worktree was removed names no other checkout", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const linked = path.join(repo, ".wt");
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
+  runGit(repo, ["worktree", "remove", linked]);
+  setCodexThreads([
+    { cwd: repo, name: "done", ranIn: [linked, repo], updatedAt: NOW },
+    { cwd: repo, name: "in main", ranIn: [repo], updatedAt: NOW - 1000 },
+  ]);
+
+  const sessions = await readCodexSessions(NOW);
+
+  expect(sessions.map(({ name, root }) => [name, root])).toEqual([
+    ["in main", repo],
+  ]);
+});
+
+test("a deleted subfolder leaves a codex session on its worktree", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const linked = path.join(repo, ".wt");
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
+  setCodexThreads([
+    {
+      cwd: repo,
+      name: "built",
+      ranIn: [linked, path.join(linked, "build/out")],
+      updatedAt: NOW,
+    },
+  ]);
+
+  const sessions = await readCodexSessions(NOW);
+
+  expect(sessions.map(({ root }) => root)).toEqual([linked]);
+});
+
+test("a codex session started in a linked worktree stays there", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const linked = path.join(repo, ".wt");
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
+  setCodexThreads([
+    {
+      cwd: linked,
+      name: "stays",
+      ranIn: [path.join(repo, "gone")],
+      updatedAt: NOW,
+    },
+  ]);
+
+  const sessions = await readCodexSessions(NOW);
+
+  expect(sessions.map(({ root }) => root)).toEqual([linked]);
+});
+
+// Bun fixes the home folder at startup, so only a process of its own can have another one. Setting
+// `HOME` here instead would read the developer's sessions.
+const codexNamesWith = (env: Record<string, string>) =>
+  execFileSync(
+    process.execPath,
+    [
+      "-e",
+      `const { readCodexSessions } = await import("@/sessions/codex");
+       const sessions = await readCodexSessions(${NOW});
+       console.log(sessions.map(({ name }) => name).join());`,
+    ],
+    {
+      cwd: path.join(import.meta.dir, ".."),
+      encoding: "utf-8",
+      env: { ...Bun.env, ...env },
+    }
+  ).trim();
+
+test("codex's own variables pick the database, then the home folder does", () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const HOME = createFixtureRepo("stet-codex-", { "a.ts": "a\n" });
+  const CODEX_HOME = path.join(HOME, "codex");
+  const CODEX_SQLITE_HOME = path.join(HOME, "sqlite");
+
+  for (const [name, home] of [
+    ["codex home", CODEX_HOME],
+    ["sqlite home", CODEX_SQLITE_HOME],
+    ["default", path.join(HOME, ".codex")],
+  ] as const) {
+    setCodexThreads([{ cwd: repo, name, updatedAt: NOW }], { home });
+  }
+
+  expect([
+    codexNamesWith({ CODEX_HOME, CODEX_SQLITE_HOME, HOME }),
+    codexNamesWith({ CODEX_HOME, CODEX_SQLITE_HOME: "", HOME }),
+    codexNamesWith({ CODEX_HOME: "", CODEX_SQLITE_HOME: "", HOME }),
+  ]).toEqual(["sqlite home", "codex home", "default"]);
+});

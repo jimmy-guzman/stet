@@ -1,8 +1,10 @@
+import { Database } from "bun:sqlite";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -10,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { Effect, Layer } from "effect";
 import { batch } from "solid-js";
@@ -361,6 +364,8 @@ const claudeHold = path.join(agentsDir, "claude-hold");
 const claudeHeld = path.join(agentsDir, "claude-held");
 const opencodeReplies = path.join(agentsDir, "opencode-replies");
 const opencodeLog = path.join(agentsDir, "opencode-log");
+const codexHome = path.join(agentsDir, "codex");
+const openCodexDatabases: Database[] = [];
 
 /**
  * Put stand-ins for the agents' commands first on `PATH` for the whole run, so no test reads the
@@ -443,6 +448,89 @@ export const opencodeCommands = () =>
   readFileSync(opencodeLog, "utf-8")
     .split("\n")
     .filter((line) => line !== "");
+
+interface CodexThread {
+  archived?: number;
+  attachedTo?: string;
+  cwd: string;
+  name?: string;
+  preview?: string;
+  source?: string;
+  /** The folders its commands ran in, in order: paths, or URLs taken as they are. */
+  ranIn?: readonly string[];
+  updatedAt: number;
+}
+
+/**
+ * Codex's database, in the layout 0.179 writes. While Codex runs, a write-ahead log sits beside it,
+ * and `running` leaves that log in place.
+ */
+export const setCodexThreads = (
+  threads: readonly CodexThread[],
+  { file = "state_5.sqlite", home = codexHome, running = false } = {}
+) => {
+  mkdirSync(home, { recursive: true });
+
+  const database = new Database(path.join(home, file));
+  database.run("PRAGMA journal_mode = WAL");
+  database.run(
+    "CREATE TABLE threads (cwd TEXT, rollout_path TEXT, updated_at INTEGER, name TEXT, preview TEXT, archived INTEGER, source TEXT, attached_thread_parent_id TEXT)"
+  );
+
+  for (const [index, thread] of threads.entries()) {
+    const transcript = path.join(home, `rollout-${index}.jsonl`);
+    writeFileSync(
+      transcript,
+      (thread.ranIn ?? [])
+        .map((folder) => {
+          const cwd = folder.startsWith("file:")
+            ? folder
+            : pathToFileURL(folder).href;
+
+          const payload = { item: { cwd, type: "CommandExecution" } };
+
+          return `${JSON.stringify({ payload, type: "event_msg" })}\n`;
+        })
+        .join("")
+    );
+    database.run("INSERT INTO threads VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
+      thread.cwd,
+      transcript,
+      Math.floor(thread.updatedAt / 1000),
+      thread.name ?? null,
+      thread.preview ?? "a first message",
+      thread.archived ?? 0,
+      thread.source ?? "cli",
+      thread.attachedTo ?? null,
+    ]);
+  }
+
+  if (running) {
+    openCodexDatabases.push(database);
+  } else {
+    database.close();
+    rmSync(path.join(home, `${file}-wal`), { force: true });
+    rmSync(path.join(home, `${file}-shm`), { force: true });
+  }
+};
+
+export const corruptCodexDatabase = () => {
+  writeFileSync(path.join(codexHome, "state_5.sqlite"), "not a database");
+};
+
+export const codexFiles = () => readdirSync(codexHome).toSorted();
+
+/** Remove the Codex sessions, and point Codex's variables back at the stand-in home. */
+export const clearCodexThreads = () => {
+  for (const database of openCodexDatabases.splice(0)) {
+    database.close();
+  }
+
+  rmSync(codexHome, { force: true, recursive: true });
+  Bun.env.CODEX_HOME = codexHome;
+  // Empty counts as unset, so every read also covers that.
+  Bun.env.CODEX_SQLITE_HOME = "";
+};
 
 export const removeFakeAgents = () => {
   rmSync(agentsDir, { force: true, recursive: true });

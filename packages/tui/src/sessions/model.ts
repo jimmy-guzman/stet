@@ -1,6 +1,8 @@
 import { existsSync, realpathSync } from "node:fs";
 import nodePath from "node:path";
 
+import { commonDirOf, gitDirOf, isLinkedGitDir } from "@/git/worktree";
+
 /**
  * How long a stored session names a checkout after its last use. Long enough that a worktree left
  * for a week keeps its name, short enough that a folder used once does not carry an old one forever.
@@ -76,14 +78,15 @@ const urgency = (session: Session) => {
   return session.state === "busy" ? 1 : 2;
 };
 
+const byUrgency = (a: Session, b: Session) =>
+  urgency(a) - urgency(b) || b.timestamp - a.timestamp;
+
 /**
  * Sessions by checkout, the one a row names first: waiting, then busy, then the newest. A stored
  * session only names a checkout with nothing open in it, and only the newest one does.
  */
 export const sessionsByRoot = (sessions: readonly Session[]) => {
-  const ordered = sessions.toSorted(
-    (a, b) => urgency(a) - urgency(b) || b.timestamp - a.timestamp
-  );
+  const ordered = sessions.toSorted(byUrgency);
 
   const open = ordered.filter((session) => session.open);
   const openRoots = new Set(open.map((session) => session.root));
@@ -96,4 +99,58 @@ export const sessionsByRoot = (sessions: readonly Session[]) => {
   }
 
   return new Map([...Map.groupBy(open, ({ root }) => root), ...stored]);
+};
+
+const isMainCheckout = (row: string) => {
+  const gitDir = gitDirOf(row);
+
+  return gitDir !== undefined && !isLinkedGitDir(gitDir);
+};
+
+/**
+ * The open sessions by repository row, in the same order. A repository's work is mostly in its
+ * linked worktrees, so its main row speaks for all of them, except those at or inside another row,
+ * as when a worktree sits beside the repository. Stored sessions are left out: nearly every
+ * repository has one from the last two weeks, which would bury the few that are open.
+ */
+export const sessionsByRepo = (
+  sessions: readonly Session[],
+  repos: readonly string[]
+) => {
+  const rowsByRepo = Map.groupBy(repos, commonDirOf);
+
+  // The closest row around the session's folder, its own included. A worktree outside every row
+  // Belongs to the main checkout's, or to the first row when that is not listed. Closest first,
+  // Because a bare repository in `<folder>/.git` looks like a main checkout from its files.
+  const rowOf = (root: string) => {
+    const commonDir = commonDirOf(root);
+
+    const rows =
+      commonDir === undefined ? [] : (rowsByRepo.get(commonDir) ?? []);
+
+    const closest = rows
+      .filter((row) =>
+        `${root}${nodePath.sep}`.startsWith(`${row}${nodePath.sep}`)
+      )
+      .toSorted((a, b) => b.length - a.length)
+      .at(0);
+
+    return closest ?? rows.find(isMainCheckout) ?? rows[0];
+  };
+
+  const placed = sessions
+    .filter((session) => session.open)
+    .toSorted(byUrgency)
+    .flatMap((session) => {
+      const row = rowOf(session.root);
+
+      return row === undefined ? [] : [{ row, session }];
+    });
+
+  return new Map(
+    [...Map.groupBy(placed, ({ row }) => row)].map(([row, entries]) => [
+      row,
+      entries.map(({ session }) => session),
+    ])
+  );
 };

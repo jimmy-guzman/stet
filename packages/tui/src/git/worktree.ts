@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import nodePath from "node:path";
 
 import { fileMtime } from "./model";
@@ -151,21 +151,53 @@ export const parseWorktreeStatusPaths = (output: string) => {
 /**
  * A worktree's git dir, without spawning git: it is `<worktree>/.git` in the main worktree, and in
  * a linked one that `.git` is a file naming the real dir (`<main>/.git/worktrees/<name>`). The name
- * is relative to the worktree when git wrote it under `worktree.useRelativePaths`.
+ * is relative to the worktree when git wrote it under `worktree.useRelativePaths`. A real path,
+ * since `.git` can be a symlink in either, and git dirs are compared and climbed from here.
  */
 export const gitDirOf = (worktreePath: string): string | undefined => {
   const dotGit = `${worktreePath}/.git`;
 
   try {
     if (statSync(dotGit).isDirectory()) {
-      return dotGit;
+      return realpathSync(dotGit);
     }
 
     const pointer = readFileSync(dotGit, "utf-8").trim();
 
     return pointer.startsWith("gitdir: ")
-      ? nodePath.resolve(worktreePath, pointer.slice("gitdir: ".length))
+      ? realpathSync(
+          nodePath.resolve(worktreePath, pointer.slice("gitdir: ".length))
+        )
       : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Whether a git dir belongs to a linked worktree: only those name the dir they share. */
+export const isLinkedGitDir = (gitDir: string) =>
+  existsSync(`${gitDir}/commondir`);
+
+/**
+ * The git dir a checkout shares with every other worktree of its repository: its own in the main
+ * checkout, and in a linked one the dir `commondir` names, relative to the worktree's own.
+ */
+export const commonDirOf = (worktreePath: string): string | undefined => {
+  const gitDir = gitDirOf(worktreePath);
+
+  if (gitDir === undefined) {
+    return undefined;
+  }
+
+  try {
+    return realpathSync(
+      isLinkedGitDir(gitDir)
+        ? nodePath.resolve(
+            gitDir,
+            readFileSync(`${gitDir}/commondir`, "utf-8").trim()
+          )
+        : gitDir
+    );
   } catch {
     return undefined;
   }

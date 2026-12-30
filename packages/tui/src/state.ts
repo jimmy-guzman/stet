@@ -84,7 +84,7 @@ import {
 import type { Dock, LayoutInput } from "./layout/regions";
 import type { LogLevel } from "./log/levels";
 import { runtime } from "./runtime";
-import { sessionsByRoot } from "./sessions/model";
+import { sessionsByRepo, sessionsByRoot } from "./sessions/model";
 import type { Session } from "./sessions/model";
 import { Sessions } from "./sessions/service";
 import {
@@ -1108,51 +1108,53 @@ const createState = () => {
     );
   };
 
-  // `undefined` while the worktree list is still loading (so the picker keeps its
-  // Loading state); otherwise the subsequence-filtered list, matching the branch
-  // Label and the path's distinguishing tail so a query can narrow by either. The
-  // Prefix the worktrees share is deliberately not in the haystack: it is the same
-  // Text in every row, so it can only ever match all of them at once.
-  // Repos match by their folder name alone: they share the root as a prefix the same way worktrees
-  // Do, so the name is the only distinguishing text.
-  const worktreeComboboxResults = createMemo((): PickerItem[] | undefined => {
+  const repoSessions = createMemo(() =>
+    sessionsByRepo([...agentSessions().values()].flat(), repos())
+  );
+
+  /** The agent sessions a picker row speaks for, the one it names first. */
+  const pickerItemSessions = (item: PickerItem) =>
+    (item.kind === "worktree"
+      ? agentSessions().get(item.worktree.path)
+      : repoSessions().get(item.path)) ?? [];
+
+  // Every row of the open tab, or `undefined` while the worktree list is still loading (so the
+  // Picker keeps its loading state).
+  const pickerItems = createMemo((): PickerItem[] | undefined => {
     const list = worktrees();
 
     if (list === undefined) {
       return list;
     }
 
+    return worktreePickerTab() === "repos"
+      ? repos().map((path) => ({ kind: "repo", path }))
+      : list.map((worktree) => ({ kind: "worktree", worktree }));
+  });
+
+  // The rows a query leaves. It matches a branch label and the path's distinguishing tail, so it can
+  // Narrow by either. The prefix the worktrees share is deliberately not in the haystack: it is the
+  // Same text in every row, so it can only ever match all of them at once. Repos match by their
+  // Folder name alone: they share the root as a prefix the same way worktrees do, so the name is the
+  // Only distinguishing text.
+  const worktreeComboboxResults = createMemo((): PickerItem[] | undefined => {
     const query = worktreeComboboxQuery().toLowerCase();
-    const tails = worktreePathTails(list);
+    const tails = worktreePathTails(worktrees() ?? []);
 
-    const worktreeItems = list
-      .values()
-      .filter(
-        (worktree) =>
-          query === "" ||
-          isSubsequence(
-            query,
-            `${worktreeLabel(worktree)} ${tails.get(worktree.path) ?? ""}`.toLowerCase()
-          ) ||
-          // A substring: a session name is a sentence, which most short queries are a subsequence of.
-          (agentSessions().get(worktree.path) ?? []).some((session) =>
-            session.name.toLowerCase().includes(query)
-          )
-      )
-      .map((worktree): PickerItem => ({ kind: "worktree", worktree }))
-      .toArray();
+    const textOf = (item: PickerItem) =>
+      item.kind === "worktree"
+        ? `${worktreeLabel(item.worktree)} ${tails.get(item.worktree.path) ?? ""}`
+        : nodePath.basename(item.path);
 
-    const repoItems = repos()
-      .values()
-      .filter(
-        (path) =>
-          query === "" ||
-          isSubsequence(query, nodePath.basename(path).toLowerCase())
-      )
-      .map((path): PickerItem => ({ kind: "repo", path }))
-      .toArray();
-
-    return worktreePickerTab() === "repos" ? repoItems : worktreeItems;
+    return pickerItems()?.filter(
+      (item) =>
+        query === "" ||
+        isSubsequence(query, textOf(item).toLowerCase()) ||
+        // A substring: a session name is a sentence, which most short queries are a subsequence of.
+        pickerItemSessions(item).some((session) =>
+          session.name.toLowerCase().includes(query)
+        )
+    );
   });
 
   // Tabs rather than one mixed list: a repo row and a worktree row act alike but answer different
@@ -3453,6 +3455,7 @@ const createState = () => {
         setRepos(orderRepos(discoverRepos(repoRoots())));
         setWorktrees([]);
       });
+      void refreshAgentSessions();
 
       return;
     }
@@ -4663,6 +4666,8 @@ const createState = () => {
     setPlainReopen,
     activityLog,
     agentSessions,
+    pickerItemSessions,
+    pickerItems,
     availableUpdate,
     browsingOverlayOpen,
     canGoBack,

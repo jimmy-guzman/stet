@@ -96,10 +96,43 @@ export const SessionsLive = Layer.effect(
       )
     );
 
+    // Git reads its own config: `core.bare` has many spellings, and can sit in more than one file.
+    const isBare = (root: string) =>
+      process.run(["git", "rev-parse", "--is-inside-work-tree"], root).pipe(
+        Effect.map((result) => result.stdout.trim() === "false"),
+        Effect.timeout(SESSIONS_TIMEOUT),
+        Effect.orElseSucceed(() => false)
+      );
+
+    const markBare = Effect.fnUntraced(function* markBare(
+      sessions: readonly Session[]
+    ) {
+      // A stored session names no repository, so its folder is never opened from one.
+      const roots = new Set(
+        sessions
+          .values()
+          .filter((session) => session.open)
+          .map((session) => session.root)
+      );
+
+      const checked = yield* Effect.forEach(
+        roots,
+        (root) =>
+          isBare(root).pipe(Effect.map((bare) => [root, bare] as const)),
+        { concurrency: 8 }
+      );
+
+      const bare = new Map(checked);
+
+      return sessions.map((session) =>
+        bare.get(session.root) === true ? { ...session, bare: true } : session
+      );
+    });
+
     return {
       list: Effect.all([orNone(claude), orNone(opencode), orNone(codex)], {
         concurrency: "unbounded",
-      }).pipe(Effect.map((sessions) => sessions.flat())),
+      }).pipe(Effect.flatMap((sessions) => markBare(sessions.flat()))),
     };
   })
 );

@@ -1,10 +1,15 @@
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import nodePath from "node:path";
 
-import { gitDirOf, reflogMtime } from "./worktree";
+import {
+  commonDirOf,
+  gitDirOf,
+  reflogMtime,
+  repoReflogMtime,
+} from "./worktree";
 import type { Worktree } from "./worktree";
 
-/** A row of the `w` picker: a worktree of the current repository, or another repository. */
+/** A row of the `w` picker: a worktree of the repository it looks inside, or a repository. */
 export type PickerItem =
   | { kind: "worktree"; worktree: Worktree }
   | { kind: "repo"; path: string };
@@ -64,24 +69,35 @@ export const discoverRepos = (roots: readonly string[]) => [
   ),
 ];
 
-/** When git last moved HEAD in a repo, or `undefined` when its reflog is missing. */
-export const repoActivityAt = (repo: string) => {
-  const at = reflogMtime(repo);
+// The current repository has one row for all its worktrees, and that row can be a linked one: a bare
+// Clone has no main checkout. Any other linked worktree's row speaks for itself.
+const reflogOf = (repo: string, current: string) =>
+  repoReflogMtime(repo === current ? commonDirOf(repo) : gitDirOf(repo));
 
-  return at === 0 ? undefined : at;
-};
+/** When git last moved HEAD in any of a repo's checkouts, or `undefined` when its reflog is missing. */
+export const repoActivityAt = (repo: string, current: string) =>
+  reflogOf(repo, current) || undefined;
 
 /**
- * Newest first by when git last moved HEAD there. The reflog alone, because it is a free stat and
+ * Newest first by when git last moved HEAD there. The reflogs alone, because each is a free stat and
  * this runs for every repo under a root before the first paint.
  */
 // ponytail: reflog-only, so a repo with uncommitted edits but no recent git op ranks low; run
 // `worktreeSummaries` per repo if that ordering proves wrong in practice.
-export const orderRepos = (repos: readonly string[]) => {
-  const activity = new Map(repos.map((repo) => [repo, reflogMtime(repo)]));
+export const orderRepos = (repos: readonly string[], current = "") => {
+  const activity = new Map(
+    repos.map((repo) => [
+      repo,
+      { own: reflogMtime(repo), whole: reflogOf(repo, current) },
+    ])
+  );
 
+  const of = (repo: string) => activity.get(repo) ?? { own: 0, whole: 0 };
+
+  // A linked worktree beside its repository ties with it when the last work was there, and then the
+  // Checkout that has the work comes first.
   return repos.toSorted(
     (a, b) =>
-      (activity.get(b) ?? 0) - (activity.get(a) ?? 0) || a.localeCompare(b)
+      of(b).whole - of(a).whole || of(b).own - of(a).own || a.localeCompare(b)
   );
 };

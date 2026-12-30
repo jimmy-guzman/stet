@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  chmodSync,
   mkdirSync,
   rmSync,
   symlinkSync,
@@ -15,7 +16,28 @@ import { emptyTreeForFormat } from "@/git/repo";
 import { discoverRepos, orderRepos } from "@/git/repos";
 import { state } from "@/state";
 
-import { createFixtureRepo, loadModel, runGit, seedState } from "./helpers";
+import {
+  createFixtureRepo,
+  loadModel,
+  runGit,
+  seedState,
+  setClaudeSessions,
+} from "./helpers";
+
+const until = async (settled: () => boolean) => {
+  const reached = Promise.withResolvers<undefined>();
+
+  createRoot((dispose) => {
+    createEffect(() => {
+      if (settled()) {
+        dispose();
+        reached.resolve(undefined);
+      }
+    });
+  });
+
+  await reached.promise;
+};
 
 test("discovery keeps only immediate children that hold a .git entry", () => {
   // The fixture repo doubles as the home: the sweep removes it, and every child lives inside.
@@ -92,6 +114,62 @@ test("repos order by when git last moved HEAD there", () => {
   utimesSync(path.join(older, ".git", "logs", "HEAD"), past, past);
 
   expect(orderRepos([older, newer])).toEqual([newer, older]);
+});
+
+test("work in a linked worktree counts for its repository", () => {
+  const home = createFixtureRepo("stet-repos-linked-", { "a.txt": "a\n" });
+  const quiet = path.join(home, "quiet");
+  const busy = path.join(home, "busy");
+
+  for (const repo of [quiet, busy]) {
+    mkdirSync(repo);
+    runGit(repo, ["init"]);
+    runGit(repo, ["commit", "--allow-empty", "-m", "init"]);
+  }
+
+  runGit(busy, ["worktree", "add", "-b", "side", path.join(home, "side")]);
+
+  const [old, older] = [new Date(2000), new Date(1000)];
+  utimesSync(path.join(quiet, ".git", "logs", "HEAD"), old, old);
+  utimesSync(path.join(busy, ".git", "logs", "HEAD"), older, older);
+
+  expect(orderRepos([quiet, busy])).toEqual([busy, quiet]);
+});
+
+test("the worktree with the last work comes before the repository beside it", () => {
+  const home = createFixtureRepo("stet-repos-tie-", { "a.txt": "a\n" });
+  const app = path.join(home, "app");
+  const feature = path.join(home, "app-feature");
+  mkdirSync(app);
+  runGit(app, ["init"]);
+  runGit(app, ["commit", "--allow-empty", "-m", "init"]);
+  runGit(app, ["worktree", "add", "-b", "feature", feature]);
+  utimesSync(path.join(app, ".git", "logs", "HEAD"), new Date(1), new Date(1));
+
+  expect(orderRepos([app, feature])).toEqual([feature, app]);
+});
+
+test("a repository whose worktrees folder cannot be read keeps its place", () => {
+  const home = createFixtureRepo("stet-repos-locked-", { "a.txt": "a\n" });
+  const newer = path.join(home, "newer");
+  const locked = path.join(home, "locked");
+
+  for (const repo of [newer, locked]) {
+    mkdirSync(repo);
+    runGit(repo, ["init"]);
+    runGit(repo, ["commit", "--allow-empty", "-m", "init"]);
+  }
+
+  const worktrees = path.join(locked, ".git", "worktrees");
+  const old = new Date(1000);
+  utimesSync(path.join(locked, ".git", "logs", "HEAD"), old, old);
+  mkdirSync(worktrees, { mode: 0o000 });
+
+  try {
+    expect(orderRepos([locked, newer])).toEqual([newer, locked]);
+  } finally {
+    chmodSync(worktrees, 0o755);
+  }
 });
 
 test("switching to another repository adopts its context and drops a named ref", async () => {
@@ -413,6 +491,278 @@ test("a repository git can no longer list still reaches the others", async () =>
   expect(state.worktreeComboboxResults()).toEqual([
     { kind: "repo", path: survivor },
   ]);
+});
+
+test("the picker opens on the repositories until the user has picked one", async () => {
+  const home = createFixtureRepo("stet-home-first-", { "x.txt": "x\n" });
+  const opened = path.join(home, "opened");
+  const other = path.join(home, "other");
+
+  for (const repo of [opened, other]) {
+    mkdirSync(repo);
+    runGit(repo, ["init"]);
+    runGit(repo, ["commit", "--allow-empty", "-m", "init"]);
+  }
+
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(opened, scope), scope);
+  state.setRepoRoots([home]);
+  state.setReposFirst(true);
+
+  state.openWorktreePicker();
+  expect(state.worktreePickerTab()).toBe("repos");
+  expect(
+    state.worktreeComboboxResults()?.[state.worktreeComboboxIndex()]
+  ).toEqual({ kind: "repo", path: opened });
+
+  // Closing without a pick leaves it unpicked.
+  state.setWorktreeComboboxOpen(false);
+  state.openWorktreePicker();
+  expect(state.worktreePickerTab()).toBe("repos");
+
+  await state.openPickerItem({ kind: "repo", path: other });
+  expect(state.repoRoot()).toBe(other);
+  state.openWorktreePicker();
+  expect(state.worktreePickerTab()).toBe("worktrees");
+});
+
+test("leaving a repository before its worktrees load never shows them in the next one", async () => {
+  const home = createFixtureRepo("stet-peek-race-", { "x.txt": "x\n" });
+  const repos = ["one", "two"].map((name) => path.join(home, name));
+
+  for (const repo of repos) {
+    mkdirSync(repo);
+    runGit(repo, ["init"]);
+    runGit(repo, ["commit", "--allow-empty", "-m", "init"]);
+  }
+
+  batch(() => {
+    state.setFolderMode(true);
+    state.setGitModel((model) => ({ ...model, repoRoot: home }));
+    state.setRepoRoot(home);
+    state.setRepoRoots([home]);
+  });
+  state.openWorktreePicker();
+  state.setWorktreeComboboxIndex(0);
+  state.togglePickerLevel();
+  state.togglePickerLevel();
+  state.setWorktreeComboboxIndex(1);
+
+  const target = state.worktreeComboboxResults()?.[1];
+  state.togglePickerLevel();
+  await Bun.sleep(400);
+
+  expect(state.worktrees()?.map((worktree) => worktree.path)).toEqual([
+    target?.kind === "repo" ? target.path : "",
+  ]);
+});
+
+test("a repository whose worktrees git cannot list leaves the picker on the repositories", async () => {
+  const home = createFixtureRepo("stet-peek-broken-", { "x.txt": "x\n" });
+
+  for (const name of ["broken", "fine"]) {
+    mkdirSync(path.join(home, name));
+    runGit(path.join(home, name), ["init"]);
+    runGit(path.join(home, name), ["commit", "--allow-empty", "-m", "init"]);
+  }
+
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(path.join(home, "fine"), scope), scope);
+  state.setRepoRoots([home]);
+  state.setReposFirst(true);
+  writeFileSync(path.join(home, "broken", ".git", "config"), "[broken\n");
+  state.openWorktreePicker();
+
+  const broken = { kind: "repo", path: path.join(home, "broken") } as const;
+  state.setWorktreeComboboxIndex(
+    state
+      .worktreeComboboxResults()
+      ?.findIndex(
+        (item) => item.kind === "repo" && item.path === broken.path
+      ) ?? -1
+  );
+  state.togglePickerLevel();
+  expect(state.worktreePickerTab()).toBe("worktrees");
+  await Bun.sleep(300);
+
+  expect(state.worktreePickerTab()).toBe("repos");
+  expect(
+    state.worktreeComboboxResults()?.[state.worktreeComboboxIndex()]
+  ).toEqual(broken);
+  const status = state.statusBarModel();
+  expect("message" in status ? status.message : "").toContain(
+    "couldn't list worktrees in broken"
+  );
+
+  // Opening the picker again is the retry, so it does not start with the old failure.
+  state.setWorktreeComboboxOpen(false);
+  state.openWorktreePicker();
+  expect(state.statusBarModel()).not.toHaveProperty("message");
+});
+
+test("a session in the folder of a bare clone is passed over for one with a checkout", async () => {
+  const home = createFixtureRepo("stet-bare-target-", { "x.txt": "x\n" });
+  const project = path.join(home, "project");
+  const main = path.join(project, "main");
+  const elsewhere = path.join(home, "elsewhere");
+  const dir = path.join(project, ".git");
+  runGit(home, ["clone", "--bare", home, dir]);
+  runGit(dir, ["worktree", "add", "-b", "one", main]);
+  // Git reads this as bare too.
+  runGit(dir, ["config", "core.bare", "yes"]);
+  mkdirSync(elsewhere);
+  runGit(elsewhere, ["init"]);
+  runGit(elsewhere, ["commit", "--allow-empty", "-m", "init"]);
+  setClaudeSessions([
+    { cwd: project, name: "Plan it", startedAt: 2, status: "waiting" },
+    { cwd: main, name: "Build it", startedAt: 1, status: "busy" },
+  ]);
+
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(elsewhere, scope), scope);
+  state.setRepoRoots([home]);
+  state.setReposFirst(true);
+  state.openWorktreePicker();
+
+  const row = { kind: "repo", path: project } as const;
+  await until(() => state.pickerItemSessions(row).length === 2);
+
+  expect(state.pickerItemSessions(row)[0]?.name).toBe("Build it");
+  expect(state.pickerTarget(row)).toBe(main);
+});
+
+test("a switch between a bare clone's worktrees keeps the picker's row and ages", async () => {
+  const home = createFixtureRepo("stet-bare-row-", { "x.txt": "x\n" });
+  const project = path.join(home, "project");
+  const bare = path.join(project, ".bare");
+  const one = path.join(project, "one");
+  const two = path.join(project, "two");
+  const other = path.join(home, "other");
+  runGit(home, ["clone", "--bare", home, bare]);
+  writeFileSync(path.join(project, ".git"), "gitdir: ./.bare\n");
+  runGit(bare, ["worktree", "add", "-b", "one", one]);
+  runGit(bare, ["worktree", "add", "-b", "two", two]);
+  mkdirSync(other);
+  runGit(other, ["init"]);
+  runGit(other, ["commit", "--allow-empty", "-m", "init"]);
+
+  // The work is in the worktree the user is not in.
+  const now = Date.now() / 1000;
+  utimesSync(path.join(bare, "worktrees/one/logs/HEAD"), now, now - 86_400);
+  utimesSync(path.join(other, ".git/logs/HEAD"), now, now - 3600);
+
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(one, scope), scope);
+  state.setRepoRoots([home]);
+
+  const switching = state.switchRoot(two);
+  state.openWorktreePicker();
+  state.togglePickerLevel();
+  expect(state.worktreeComboboxResults()).toEqual([
+    { kind: "repo", path: project },
+    { kind: "repo", path: other },
+  ]);
+  state.togglePickerLevel();
+  await switching;
+  await until(() => state.worktrees() !== undefined);
+
+  expect(state.repoRoot()).toBe(two);
+  expect(state.currentRepo()).toBe(project);
+
+  const row = { kind: "repo", path: project } as const;
+  expect(state.pickerTarget(row)).toBe(two);
+  await until(
+    () =>
+      state
+        .worktreeComboboxResults()
+        ?.every((item) => state.pickerItemActivityAt(item) !== undefined) ===
+      true
+  );
+});
+
+test("the current repository's age counts every worktree of a bare clone no root holds", async () => {
+  const home = createFixtureRepo("stet-bare-age-", { "x.txt": "x\n" });
+  const bare = path.join(home, "project.git");
+  const one = path.join(home, "one");
+  runGit(home, ["clone", "--bare", home, bare]);
+  runGit(bare, ["worktree", "add", "-b", "one", one]);
+  runGit(bare, ["worktree", "add", "-b", "two", path.join(home, "two")]);
+  utimesSync(path.join(bare, "worktrees/one/logs/HEAD"), 1, 1);
+
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(one, scope), scope);
+  state.openWorktreePicker();
+  state.togglePickerLevel();
+
+  const row = { kind: "repo", path: one } as const;
+  expect(state.worktreeComboboxResults()).toEqual([row]);
+  expect(state.pickerItemActivityAt(row)).toBeGreaterThan(1000);
+});
+
+test("a switch that lands leaves an open picker as it was", async () => {
+  const home = createFixtureRepo("stet-reopen-", { "x.txt": "x\n" });
+  const from = path.join(home, "from");
+  const to = path.join(home, "to");
+
+  for (const repo of [from, to]) {
+    mkdirSync(repo);
+    runGit(repo, ["init"]);
+    runGit(repo, ["commit", "--allow-empty", "-m", "init"]);
+  }
+
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(from, scope), scope);
+  state.setRepoRoots([home]);
+
+  // Listing the repository left: its worktrees stay, with their ages.
+  const away = state.openPickerItem({ kind: "repo", path: to });
+  state.openWorktreePicker();
+  await away;
+  await until(() => state.worktrees() !== undefined);
+  expect(state.repoRoot()).toBe(to);
+  expect(state.worktrees()?.map((worktree) => worktree.path)).toEqual([from]);
+
+  const row = state.worktreeComboboxResults()?.[0];
+  await until(
+    () => row !== undefined && state.pickerItemActivityAt(row) !== undefined
+  );
+  state.setWorktreeComboboxOpen(false);
+
+  // On the repositories: the query stays, and the mark moves to the one it landed in.
+  const back = state.openPickerItem({ kind: "repo", path: from });
+  state.openWorktreePicker();
+  state.togglePickerLevel();
+  state.setWorktreeComboboxQuery("fro");
+  await back;
+  expect(state.worktreePickerTab()).toBe("repos");
+  expect(state.worktreeComboboxQuery()).toBe("fro");
+  expect(state.currentRepo()).toBe(from);
+});
+
+test("a pick replaced by one that fails leaves the picker opening on the repositories", async () => {
+  const home = createFixtureRepo("stet-replaced-", { "x.txt": "x\n" });
+  const opened = path.join(home, "opened");
+  const other = path.join(home, "other");
+
+  for (const repo of [opened, other]) {
+    mkdirSync(repo);
+    runGit(repo, ["init"]);
+    runGit(repo, ["commit", "--allow-empty", "-m", "init"]);
+  }
+
+  const scope = { kind: "all", ref: "HEAD" } as const;
+  seedState(await loadModel(opened, scope), scope);
+  state.setRepoRoots([home]);
+  state.setReposFirst(true);
+
+  await Promise.all([
+    state.openPickerItem({ kind: "repo", path: other }),
+    state.openPickerItem({ kind: "repo", path: path.join(home, "gone") }),
+  ]);
+  expect(state.repoRoot()).toBe(opened);
+
+  state.openWorktreePicker();
+  expect(state.worktreePickerTab()).toBe("repos");
 });
 
 test("a switch reloads an open commits drill-down against the new history", async () => {

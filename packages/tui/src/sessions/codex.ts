@@ -8,23 +8,15 @@ import { Option, Schema } from "effect";
 import { describeSession, STORED_MS } from "./model";
 import { workFolder } from "./transcript";
 
-// Each session costs a transcript read. The limit is per folder, so a busy repository never takes
-// The names of a quiet one.
-const MAX_PER_FOLDER = 50;
-
 // The sessions Codex's own resume list shows: no subagents or other attached threads, no `codex exec`
 // Runs, nothing archived. Codex shows a session's first message until it has a name, so stet does too.
 const RECENT_SESSIONS = `
-  SELECT cwd, name, transcript, updatedAt FROM (
-    SELECT cwd, rollout_path AS transcript, updated_at AS updatedAt,
-      coalesce(nullif(name, ''), substr(preview, 1, 200)) AS name,
-      row_number() OVER (PARTITION BY cwd ORDER BY updated_at DESC) AS position
-    FROM threads
-    WHERE archived = 0 AND source IN ('cli', 'vscode') AND attached_thread_parent_id IS NULL
-      AND preview <> '' AND updated_at >= ?
-  )
-  WHERE position <= ${MAX_PER_FOLDER}
-  ORDER BY updatedAt DESC`;
+  SELECT cwd, rollout_path AS transcript, updated_at AS updatedAt,
+    coalesce(nullif(name, ''), substr(preview, 1, 200)) AS name
+  FROM threads
+  WHERE archived = 0 AND source IN ('cli', 'vscode') AND attached_thread_parent_id IS NULL
+    AND preview <> '' AND updated_at >= ?
+  ORDER BY updated_at DESC`;
 
 const decodeRow = Schema.decodeUnknownOption(
   Schema.Struct({
@@ -90,22 +82,21 @@ export const readCodexSessions = async (now: number) => {
     .query(RECENT_SESSIONS)
     .all(Math.ceil((now - STORED_MS) / 1000));
 
-  const sessions = await Promise.all(
-    rows
-      .flatMap((row) => Option.toArray(decodeRow(row)))
-      .map(async ({ cwd, name, transcript, updatedAt }) =>
-        describeSession({
-          cwd: await workFolder(cwd, {
-            find: () => transcript,
-            folderIn,
-            stored: true,
-          }),
-          name,
-          open: false,
-          state: undefined,
-          timestamp: updatedAt * 1000,
-        })
-      )
+  // One transcript at a time: a busy two weeks can hold hundreds, and each is up to 4 MB in memory.
+  const sessions = await Array.fromAsync(
+    rows.flatMap((row) => Option.toArray(decodeRow(row))),
+    async ({ cwd, name, transcript, updatedAt }) =>
+      describeSession({
+        cwd: await workFolder(cwd, {
+          find: () => transcript,
+          folderIn,
+          stored: true,
+        }),
+        name,
+        open: false,
+        state: undefined,
+        timestamp: updatedAt * 1000,
+      })
   );
 
   return sessions.flat();

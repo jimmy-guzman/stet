@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
@@ -471,13 +472,14 @@ test("a codex session whose worktree was removed names no other checkout", async
   expect(await readCodexSessions(NOW)).toEqual([]);
 });
 
-test("many sessions in one repository leave the names of another", async () => {
-  const busy = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
-  const quiet = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+test("a session names its worktree however many newer ones started beside it", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const linked = path.join(repo, ".wt");
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
   setCodexThreads([
-    { cwd: quiet, name: "quiet", updatedAt: NOW - DAY },
+    { cwd: repo, name: "quiet", ranIn: [linked], updatedAt: NOW - DAY },
     ...Array.from({ length: 60 }, (_, index) => ({
-      cwd: busy,
+      cwd: repo,
       name: `busy ${index}`,
       updatedAt: NOW,
     })),
@@ -485,5 +487,99 @@ test("many sessions in one repository leave the names of another", async () => {
 
   const sessions = await readCodexSessions(NOW);
 
-  expect(sessions.filter(({ root }) => root === quiet)).toHaveLength(1);
+  expect(
+    sessions.filter(({ root }) => root === linked).map(({ name }) => name)
+  ).toEqual(["quiet"]);
+});
+
+test("a codex session whose only worktree was removed names no other checkout", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const linked = path.join(repo, ".wt");
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
+  runGit(repo, ["worktree", "remove", linked]);
+  setCodexThreads([
+    { cwd: repo, name: "done", ranIn: [linked, repo], updatedAt: NOW },
+    { cwd: repo, name: "in main", ranIn: [repo], updatedAt: NOW - 1000 },
+  ]);
+
+  const sessions = await readCodexSessions(NOW);
+
+  expect(sessions.map(({ name, root }) => [name, root])).toEqual([
+    ["in main", repo],
+  ]);
+});
+
+test("a deleted subfolder leaves a codex session on its worktree", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const linked = path.join(repo, ".wt");
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
+  setCodexThreads([
+    {
+      cwd: repo,
+      name: "built",
+      ranIn: [linked, path.join(linked, "build/out")],
+      updatedAt: NOW,
+    },
+  ]);
+
+  const sessions = await readCodexSessions(NOW);
+
+  expect(sessions.map(({ root }) => root)).toEqual([linked]);
+});
+
+test("a codex session started in a linked worktree stays there", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const linked = path.join(repo, ".wt");
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
+  setCodexThreads([
+    {
+      cwd: linked,
+      name: "stays",
+      ranIn: [path.join(repo, "gone")],
+      updatedAt: NOW,
+    },
+  ]);
+
+  const sessions = await readCodexSessions(NOW);
+
+  expect(sessions.map(({ root }) => root)).toEqual([linked]);
+});
+
+// Bun fixes the home folder at startup, so only a process of its own can have another one. Setting
+// `HOME` here instead would read the developer's sessions.
+const codexNamesWith = (env: Record<string, string>) =>
+  execFileSync(
+    process.execPath,
+    [
+      "-e",
+      `const { readCodexSessions } = await import("@/sessions/codex");
+       const sessions = await readCodexSessions(${NOW});
+       console.log(sessions.map(({ name }) => name).join());`,
+    ],
+    {
+      cwd: path.join(import.meta.dir, ".."),
+      encoding: "utf-8",
+      env: { ...Bun.env, ...env },
+    }
+  ).trim();
+
+test("codex's own variables pick the database, then the home folder does", () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const HOME = createFixtureRepo("stet-codex-", { "a.ts": "a\n" });
+  const CODEX_HOME = path.join(HOME, "codex");
+  const CODEX_SQLITE_HOME = path.join(HOME, "sqlite");
+
+  for (const [name, home] of [
+    ["codex home", CODEX_HOME],
+    ["sqlite home", CODEX_SQLITE_HOME],
+    ["default", path.join(HOME, ".codex")],
+  ] as const) {
+    setCodexThreads([{ cwd: repo, name, updatedAt: NOW }], { home });
+  }
+
+  expect([
+    codexNamesWith({ CODEX_HOME, CODEX_SQLITE_HOME, HOME }),
+    codexNamesWith({ CODEX_HOME, CODEX_SQLITE_HOME: "", HOME }),
+    codexNamesWith({ CODEX_HOME: "", CODEX_SQLITE_HOME: "", HOME }),
+  ]).toEqual(["sqlite home", "codex home", "default"]);
 });

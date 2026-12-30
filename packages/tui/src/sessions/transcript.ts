@@ -11,7 +11,7 @@ import { checkoutOf } from "./model";
 const TRANSCRIPT_TAIL_BYTES = 4_000_000;
 
 interface Transcript {
-  /** The transcript's path. Called only when the repository has linked worktrees. */
+  /** The transcript's path. Called only when the session could have worked in a linked worktree. */
   find: () => string | undefined;
   /** The `cwd` one line records, as written there: a path or a `file:` URL. */
   folderIn: (line: string) => Option.Option<string>;
@@ -25,12 +25,18 @@ const pathOf = (recorded: string) =>
     ? Option.getOrUndefined(Option.liftThrowable(Bun.fileURLToPath)(recorded))
     : recorded;
 
+const nearestFolder = (folder: string): string =>
+  existsSync(folder) ? folder : nearestFolder(nodePath.dirname(folder));
+
 const lastWorktree = async (
   mainGitDir: string,
   { find, folderIn, stored }: Transcript
 ) => {
   const linkedGitDirs = nodePath.join(mainGitDir, "worktrees");
-  const transcript = existsSync(linkedGitDirs) ? find() : undefined;
+
+  // Git deletes this folder with the last linked worktree, so without it an open session is in the
+  // Main checkout, but a stored one may have worked in a worktree that is gone.
+  const transcript = stored || existsSync(linkedGitDirs) ? find() : undefined;
 
   const tail =
     transcript === undefined
@@ -52,13 +58,10 @@ const lastWorktree = async (
     return Option.toArray(folderIn(line)).flatMap((recorded) => {
       const folder = pathOf(recorded);
 
-      // Most likely a removed worktree. An earlier folder would name a row the session's work is
-      // Not in, so the answer is the folder that is gone, which belongs to no checkout.
-      if (stored && folder !== undefined && !existsSync(folder)) {
-        return [folder];
-      }
+      // A deleted subfolder still belongs to the worktree around it.
+      const checkout =
+        folder === undefined ? undefined : checkoutOf(nearestFolder(folder));
 
-      const checkout = folder === undefined ? undefined : checkoutOf(folder);
       const gitDir = checkout === undefined ? undefined : gitDirOf(checkout);
 
       // Its direct child: a submodule's git dir sits deeper, inside its worktree's.
@@ -68,6 +71,12 @@ const lastWorktree = async (
         nodePath.dirname(gitDir) === linkedGitDirs
       ) {
         return [checkout];
+      }
+
+      // Most likely a removed worktree. An earlier folder would name a row the session's work is
+      // Not in, so the answer is the folder that is gone, which belongs to no checkout.
+      if (stored && folder !== undefined && !existsSync(folder)) {
+        return [folder];
       }
 
       ruledOut.push(`"cwd":${JSON.stringify(recorded)}`);
@@ -92,12 +101,12 @@ export const workFolder = async (cwd: string, transcript: Transcript) => {
   const reported = checkoutOf(cwd);
   const gitDir = reported === undefined ? undefined : gitDirOf(reported);
 
-  if (gitDir === undefined) {
+  // Only a linked worktree's git dir has this file, and a session started in one stays there.
+  if (gitDir === undefined || existsSync(nodePath.join(gitDir, "commondir"))) {
     return cwd;
   }
 
   try {
-    // A linked worktree's git dir holds no worktrees, so a session started in one stays there.
     return (await lastWorktree(gitDir, transcript)) ?? cwd;
   } catch {
     return cwd;

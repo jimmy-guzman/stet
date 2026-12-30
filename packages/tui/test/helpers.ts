@@ -387,9 +387,6 @@ export const installFakeAgents = () => {
   );
 
   Bun.env.CLAUDE_CONFIG_DIR = agentsDir;
-  Bun.env.CODEX_HOME = codexHome;
-  // Empty counts as unset, so every read also covers that.
-  Bun.env.CODEX_SQLITE_HOME = "";
   Bun.env.PATH = `${agentsDir}${path.delimiter}${Bun.env.PATH ?? ""}`;
 };
 
@@ -470,18 +467,18 @@ interface CodexThread {
  */
 export const setCodexThreads = (
   threads: readonly CodexThread[],
-  { file = "state_5.sqlite", running = false } = {}
+  { file = "state_5.sqlite", home = codexHome, running = false } = {}
 ) => {
-  mkdirSync(codexHome, { recursive: true });
+  mkdirSync(home, { recursive: true });
 
-  const database = new Database(path.join(codexHome, file));
+  const database = new Database(path.join(home, file));
   database.run("PRAGMA journal_mode = WAL");
   database.run(
     "CREATE TABLE threads (cwd TEXT, rollout_path TEXT, updated_at INTEGER, name TEXT, preview TEXT, archived INTEGER, source TEXT, attached_thread_parent_id TEXT)"
   );
 
   for (const [index, thread] of threads.entries()) {
-    const transcript = path.join(codexHome, `rollout-${index}.jsonl`);
+    const transcript = path.join(home, `rollout-${index}.jsonl`);
     writeFileSync(
       transcript,
       (thread.ranIn ?? [])
@@ -512,8 +509,8 @@ export const setCodexThreads = (
     openCodexDatabases.push(database);
   } else {
     database.close();
-    rmSync(path.join(codexHome, `${file}-wal`), { force: true });
-    rmSync(path.join(codexHome, `${file}-shm`), { force: true });
+    rmSync(path.join(home, `${file}-wal`), { force: true });
+    rmSync(path.join(home, `${file}-shm`), { force: true });
   }
 };
 
@@ -523,12 +520,16 @@ export const corruptCodexDatabase = () => {
 
 export const codexFiles = () => readdirSync(codexHome).toSorted();
 
+/** Remove the Codex sessions, and point Codex's variables back at the stand-in home. */
 export const clearCodexThreads = () => {
   for (const database of openCodexDatabases.splice(0)) {
     database.close();
   }
 
   rmSync(codexHome, { force: true, recursive: true });
+  Bun.env.CODEX_HOME = codexHome;
+  // Empty counts as unset, so every read also covers that.
+  Bun.env.CODEX_SQLITE_HOME = "";
 };
 
 export const removeFakeAgents = () => {

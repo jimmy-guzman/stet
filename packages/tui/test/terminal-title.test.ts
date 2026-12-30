@@ -32,8 +32,8 @@ test("the title waits out a suspension and is written when it ends", async () =>
 });
 
 test.each([
-  { commonDir: "/home/repo.git", title: "w1 · repo · stet" },
-  { commonDir: "/home/project/.bare", title: "w1 · project · stet" },
+  { commonDir: "/home/repo.git", title: "w1 · repo" },
+  { commonDir: "/home/project/.bare", title: "w1 · project" },
 ])(
   "a worktree of a bare clone at $commonDir names the repository after it",
   async ({ commonDir, title }) => {

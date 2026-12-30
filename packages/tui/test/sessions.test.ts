@@ -693,6 +693,52 @@ test("without a main checkout, the row around a session's worktree speaks for it
   ]);
 });
 
+test.each([
+  ["a bare repository", ["--bare"], "proj/.git"],
+  ["a main checkout", [], "proj"],
+])(
+  "beside %s, a worktree's row keeps the worktrees inside it",
+  (_, flags, target) => {
+    const home = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+    const proj = path.join(home, "proj");
+    const beside = path.join(home, "proj-next");
+    const nested = path.join(beside, ".wt");
+    const inProj = path.join(proj, "feature");
+    const outside = path.join(home, ".outside");
+    runGit(home, ["clone", "-q", ...flags, home, path.join(home, target)]);
+
+    for (const [branch, folder] of [
+      ["beside", beside],
+      ["nested", nested],
+      ["in-proj", inProj],
+      ["outside", outside],
+    ] as const) {
+      runGit(path.join(home, target), [
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        branch,
+        folder,
+      ]);
+    }
+
+    expect(
+      namesByRepo(
+        [
+          ["nested", nested, 3],
+          ["in proj", inProj, 2],
+          ["outside", outside, 1],
+        ],
+        [beside, proj]
+      )
+    ).toEqual([
+      [beside, ["nested"]],
+      [proj, ["in proj", "outside"]],
+    ]);
+  }
+);
+
 test("a symlinked git dir still ties a repository to its worktrees", async () => {
   const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
   const linked = path.join(repo, ".wt");

@@ -109,9 +109,9 @@ const isMainCheckout = (row: string) => {
 
 /**
  * The open sessions by repository row, in the same order. A repository's work is mostly in its
- * linked worktrees, so one row speaks for all of them, except one that has a row of its own because
- * it sits beside the repository. Stored sessions are left out: nearly every repository has one from
- * the last two weeks, which would bury the few that are open.
+ * linked worktrees, so its main row speaks for all of them, except those at or inside another row,
+ * as when a worktree sits beside the repository. Stored sessions are left out: nearly every
+ * repository has one from the last two weeks, which would bury the few that are open.
  */
 export const sessionsByRepo = (
   sessions: readonly Session[],
@@ -119,20 +119,23 @@ export const sessionsByRepo = (
 ) => {
   const rowsByRepo = Map.groupBy(repos, commonDirOf);
 
-  // A bare clone has no main checkout, and another repository's may be outside the roots. Then the
-  // Row around the session's folder speaks for it, or else the repository's first row.
+  // The closest row around the session's folder, its own included. A worktree outside every row
+  // Belongs to the main checkout's, or to the first row when that is not listed. Closest first,
+  // Because a bare repository in `<folder>/.git` looks like a main checkout from its files.
   const rowOf = (root: string) => {
     const commonDir = commonDirOf(root);
 
     const rows =
       commonDir === undefined ? [] : (rowsByRepo.get(commonDir) ?? []);
 
-    return (
-      rows.find((row) => row === root) ??
-      rows.find(isMainCheckout) ??
-      rows.find((row) => root.startsWith(`${row}${nodePath.sep}`)) ??
-      rows[0]
-    );
+    const closest = rows
+      .filter((row) =>
+        `${root}${nodePath.sep}`.startsWith(`${row}${nodePath.sep}`)
+      )
+      .toSorted((a, b) => b.length - a.length)
+      .at(0);
+
+    return closest ?? rows.find(isMainCheckout) ?? rows[0];
   };
 
   const placed = sessions

@@ -1,12 +1,17 @@
 import { homedir } from "node:os";
 
-import { Clock, Context, Effect, Layer } from "effect";
+import { Clock, Context, Effect, Layer, Option } from "effect";
 
 import { Process } from "@/process";
 
 import { readClaudeSessions } from "./claude";
 import type { Session } from "./model";
-import { hasPending, parseActiveIds, parseOpencodeSessions } from "./opencode";
+import {
+  hasPending,
+  parseActiveIds,
+  parseOpencodeSessions,
+  runningState,
+} from "./opencode";
 
 const SESSIONS_TIMEOUT = "3 seconds";
 const OPENCODE_LIST = "/api/session?archived=false&limit=500";
@@ -41,17 +46,18 @@ export const SessionsLive = Layer.effect(
 
     const opencodeGet = (path: string) => run("opencode", "api", "get", path);
 
-    const isWaiting = (id: string) =>
+    const stateOf = (id: string) =>
       Effect.forEach(
         // An approval and a question are separate lists.
         ["permission", "form"],
         (kind) =>
           opencodeGet(`/api/session/${id}/${kind}`).pipe(
             Effect.map(hasPending),
-            Effect.orElseSucceed(() => false)
+            Effect.option,
+            Effect.map(Option.getOrUndefined)
           ),
         { concurrency: "unbounded" }
-      ).pipe(Effect.map((pending) => pending.includes(true)));
+      ).pipe(Effect.map((pending) => [id, runningState(pending)] as const));
 
     const claude = run("claude", "agents", "--json").pipe(
       Effect.flatMap((output) =>
@@ -73,15 +79,15 @@ export const SessionsLive = Layer.effect(
         { concurrency: "unbounded" }
       );
 
-      const active = parseActiveIds(activeIds);
-
-      const waiting = yield* Effect.filter(active, isWaiting, {
-        concurrency: 4,
-      });
+      const running = yield* Effect.forEach(
+        parseActiveIds(activeIds),
+        stateOf,
+        { concurrency: 4 }
+      );
 
       const now = yield* Clock.currentTimeMillis;
 
-      return parseOpencodeSessions(sessions, { active, now, waiting });
+      return parseOpencodeSessions(sessions, { now, running });
     });
 
     return {

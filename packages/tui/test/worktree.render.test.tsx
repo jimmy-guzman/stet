@@ -9,6 +9,7 @@ import { App } from "@/app";
 import { state } from "@/state";
 
 import {
+  claudeIsHeld,
   createFixtureRepo,
   holdClaude,
   loadModel,
@@ -585,6 +586,79 @@ describe("worktree picker", () => {
 
       expect(paths).toEqual([otherRoot, wrapRoot]);
       expect(paths?.[state.worktreeComboboxIndex()]).toBe(wrapRoot);
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("a slow read from an earlier open never replaces newer names", async () => {
+    const repoRoot = createFixtureRepo("stet-worktree-stale-", {
+      "README.md": "# Fixture\n",
+    });
+
+    const model = await loadModel(repoRoot, { kind: "all", ref: "HEAD" });
+    seedState(model, { kind: "all", ref: "HEAD" });
+    setClaudeSessions([{ cwd: repoRoot, name: "older name", startedAt: 1 }]);
+    holdClaude(true);
+
+    const { renderer, renderOnce, captureCharFrame, mockInput } =
+      await testRender(() => <App />, { height: 34, width: 120 });
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"), 5);
+      mockInput.pressKey("w");
+      await settleUntil("the first read", claudeIsHeld);
+      mockInput.pressEscape();
+      await settleUntil("closed", () => !state.worktreeComboboxOpen());
+
+      setClaudeSessions([{ cwd: repoRoot, name: "newer name", startedAt: 1 }]);
+      mockInput.pressKey("w");
+      await settleUntil("newer", (frame) => frame.includes("newer name"));
+
+      holdClaude(false);
+      // Long enough for the released read to land, which nothing on screen announces.
+      await Bun.sleep(300);
+      await renderOnce();
+
+      expect(captureCharFrame()).toContain("newer name");
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("no row names a session when the count leaves its name too few cells", async () => {
+    const repoRoot = createFixtureRepo("stet-worktree-count-", {
+      "README.md": "# Fixture\n",
+    });
+
+    const linkedRoot = path.join(repoRoot, ".wt");
+    runGit(repoRoot, ["worktree", "add", "-b", "side-branch", linkedRoot]);
+    setClaudeSessions([
+      { cwd: linkedRoot, name: "ABCDEFGHIJKLMNOP", startedAt: 2 },
+      { cwd: linkedRoot, name: "Another", startedAt: 1 },
+    ]);
+
+    const model = await loadModel(repoRoot, { kind: "all", ref: "HEAD" });
+    seedState(model, { kind: "all", ref: "HEAD" });
+
+    const { renderer, renderOnce, captureCharFrame, mockInput } =
+      await testRender(() => <App />, { height: 34, width: 54 });
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"), 5);
+      mockInput.pressKey("w");
+
+      const frame = await settleUntil(
+        "sessions read",
+        (candidate) =>
+          candidate.includes("side-branch") && state.agentSessions().size === 1
+      );
+
+      expect(frame).not.toContain("ABC");
     } finally {
       renderer.destroy();
     }

@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -357,6 +358,7 @@ const agentsDir = realpathSync(
 
 const claudeOutput = path.join(agentsDir, "claude-output");
 const claudeHold = path.join(agentsDir, "claude-hold");
+const claudeHeld = path.join(agentsDir, "claude-held");
 const opencodeReplies = path.join(agentsDir, "opencode-replies");
 const opencodeLog = path.join(agentsDir, "opencode-log");
 
@@ -368,7 +370,7 @@ const opencodeLog = path.join(agentsDir, "opencode-log");
 export const installFakeAgents = () => {
   writeFileSync(
     path.join(agentsDir, "claude"),
-    `#!/bin/sh\n[ "$*" = "agents --json" ] || exit 1\nwhile [ -e "${claudeHold}" ]; do sleep 0.02; done\nexec cat "${claudeOutput}"\n`,
+    `#!/bin/sh\n[ "$*" = "agents --json" ] || exit 1\noutput=$(cat "${claudeOutput}")\nif mv "${claudeHold}" "${claudeHeld}" 2>/dev/null; then while [ -e "${claudeHeld}" ]; do sleep 0.02; done; fi\nprintf '%s' "$output"\n`,
     { mode: 0o755 }
   );
 
@@ -388,14 +390,18 @@ export const setClaudeOutput = (output: string) => {
   writeFileSync(claudeOutput, output);
 };
 
-/** Hold back what `claude` prints until released, to test what comes before it. */
+/** Hold the next `claude` run, with the output it was started with, until released. */
 export const holdClaude = (held: boolean) => {
   if (held) {
     writeFileSync(claudeHold, "");
   } else {
     rmSync(claudeHold, { force: true });
+    rmSync(claudeHeld, { force: true });
   }
 };
+
+/** Whether a `claude` run is being held. */
+export const claudeIsHeld = () => existsSync(claudeHeld);
 
 export const setClaudeSessions = (
   sessions: readonly Record<string, number | string>[]

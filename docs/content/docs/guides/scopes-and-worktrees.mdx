@@ -31,13 +31,13 @@ An uncommitted edit, a commit, a checkout, a rebase, and the creation of the wor
 
 ## Session names
 
-A session is one conversation with an agent. If a Claude Code or opencode session works in a worktree, its row shows the session name, so you can see what the worktree is for. `busy` means that the agent is at work. `waiting` means that it needs an answer from you. No word means that the session is idle or that its state is unknown. `+2` means that two more sessions are open there.
+A session is one conversation with an agent. If a Claude Code or opencode session works in a worktree, its row shows the session name. The name tells you what the worktree is for. `busy` means that the agent is at work. `waiting` means that it needs an answer from you. No word means that the session is idle or that its state is unknown. `+2` means that two more sessions are open there.
 
 stet reads the names each time you open the list. It never sends anything to an agent.
 
 | Agent | Sessions that stet shows |
 | --- | --- |
-| Claude Code | Open sessions. A session that moves from the main checkout to a worktree shows on that worktree. |
+| Claude Code | Open sessions. A session that starts in the main checkout shows on the last linked worktree in its Claude Code transcript. If stet finds none, the session shows on the main checkout. |
 | opencode | Running sessions. If no session is open in a worktree, the newest one from the last 14 days. |
 
 opencode sessions show only while the opencode background server runs. stet does not start it.

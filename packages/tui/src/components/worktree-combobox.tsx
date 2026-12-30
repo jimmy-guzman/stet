@@ -7,6 +7,7 @@ import { recencyFraction } from "@/git/activity";
 import { pickerItemPath, repoActivityAt } from "@/git/repos";
 import type { PickerItem } from "@/git/repos";
 import { WORKTREE_ACTIVE_MS } from "@/git/worktree";
+import type { Session } from "@/sessions/model";
 import { state } from "@/state";
 import { theme } from "@/theme/context";
 import { worktreeLabel } from "@/ui-helpers";
@@ -65,6 +66,17 @@ const flexibleCells = () =>
     state.overlayWidth() - CHROME_CELLS - MARKER_CELLS - GAP - AGE_CELLS
   );
 
+// How many more sessions are open in a worktree than the one its row names.
+const othersText = (sessions: readonly Session[]) =>
+  sessions.length > 1 ? `+${sessions.length - 1}` : "";
+
+// The cells that count takes from the name beside it, with the space between them.
+const othersCells = (sessions: readonly Session[]) => {
+  const others = othersText(sessions);
+
+  return others === "" ? 0 : others.length + 1;
+};
+
 // How a row that names a session splits its cells. The label is as wide as the widest one of those
 // Rows, up to half, so the names line up. A row with no session keeps every cell for its branch, and
 // So does every row when the picker is too narrow to say anything useful. Measured over every
@@ -91,7 +103,14 @@ const sessionColumns = () => {
   const label = Math.min(widest, Math.max(LABEL_MIN, Math.floor(shared / 2)));
   const session = shared - label;
 
-  return session < SESSION_MIN ? undefined : { label, session };
+  const widestOthers = Math.max(
+    0,
+    ...named.map((worktree) =>
+      othersCells(state.agentSessions().get(worktree.path) ?? [])
+    )
+  );
+
+  return session - widestOthers < SESSION_MIN ? undefined : { label, session };
 };
 
 // The path is one line for the highlighted worktree, not a column on every row: the worktrees of a
@@ -305,10 +324,6 @@ export const WorktreeCombobox = () => {
                     ? flexibleCells()
                     : (columns()?.label ?? flexibleCells());
 
-                // How many more sessions are open here than the one named.
-                const others = () =>
-                  sessions().length > 1 ? `+${sessions().length - 1}` : "";
-
                 const nameFg = () =>
                   index === state.worktreeComboboxIndex()
                     ? theme.colors.text.selected
@@ -392,20 +407,19 @@ export const WorktreeCombobox = () => {
                             >
                               {truncate(
                                 session().name,
-                                sessionCells() -
-                                  (others() === "" ? 0 : others().length + 1)
+                                sessionCells() - othersCells(sessions())
                               )}
                             </text>
                           )}
                         </Show>
-                        <Show when={others() !== ""}>
+                        <Show when={sessions().length > 1}>
                           <text
                             selectable={false}
                             wrapMode="none"
                             marginLeft={1}
                             fg={theme.colors.text.muted}
                           >
-                            {others()}
+                            {othersText(sessions())}
                           </text>
                         </Show>
                       </box>

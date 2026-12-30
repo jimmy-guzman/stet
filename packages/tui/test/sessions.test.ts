@@ -10,6 +10,7 @@ import { Sessions } from "@/sessions/service";
 
 import {
   createFixtureRepo,
+  holdClaude,
   opencodeCommands,
   runGit,
   setClaudeOutput,
@@ -178,7 +179,7 @@ test("opencode sessions name a checkout for two weeks, and for as long as they r
       opencodeEntry("old", repo, NOW - 15 * DAY),
       opencodeEntry("old but running", repo, NOW - 15 * DAY),
     ]),
-    { active: ["old but running"], now: NOW, waiting: [] }
+    { now: NOW, running: [["old but running", "busy"]] }
   );
 
   expect(sessions.map(({ name, open, state }) => [name, open, state])).toEqual([
@@ -196,7 +197,13 @@ test("a subagent waiting for an answer marks the session that started it", () =>
       opencodeEntry("child", repo, NOW, { parentID: "parent" }),
       opencodeEntry("parent", repo, NOW),
     ]),
-    { active: ["parent", "grandchild"], now: NOW, waiting: ["grandchild"] }
+    {
+      now: NOW,
+      running: [
+        ["parent", "busy"],
+        ["grandchild", "waiting"],
+      ],
+    }
   );
 
   expect(sessions.map(({ name, state }) => [name, state])).toEqual([
@@ -291,3 +298,58 @@ test("a submodule inside a worktree leaves the session on that worktree", async 
     linked
   );
 });
+
+test("a main checkout with its git dir elsewhere still finds the worktree", async () => {
+  const source = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const main = path.join(source, "main");
+  const linked = path.join(source, "linked");
+  runGit(source, [
+    "clone",
+    "-q",
+    "--separate-git-dir",
+    path.join(source, "gd"),
+    source,
+    main,
+  ]);
+  runGit(main, ["worktree", "add", "-b", "side", linked]);
+
+  expect(await rootAfter(main, [main, linked, main])).toBe(linked);
+});
+
+// The missing reply makes the permission check fail as a real command does.
+test.each([
+  ["a failed check", {}],
+  ["an unreadable reply", { "api get /api/session/s/permission": "not json" }],
+])("%s leaves a running opencode session without a state", async (_, check) => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  setOpencodeReplies({
+    "api get /api/session/active": reply({ s: { type: "running" } }),
+    "api get /api/session/s/form": reply([]),
+    "api get /api/session?archived=false&limit=500": reply([
+      opencodeEntry("s", repo, 1),
+    ]),
+    "service status": "http://127.0.0.1:1",
+    ...check,
+  });
+
+  const sessions = await runtime.runPromise(Sessions.use(({ list }) => list));
+
+  expect(sessions.map(({ name, open, state }) => [name, open, state])).toEqual([
+    ["s", true, undefined],
+  ]);
+});
+
+test("an agent slower than the timeout costs only its own names", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  setClaudeSessions([{ cwd: repo, name: "from claude", startedAt: 1 }]);
+  holdClaude(true);
+  setOpencodeReplies({
+    "api get /api/session/active": reply({}),
+    "api get /api/session?archived=false&limit=500": reply([
+      opencodeEntry("from opencode", repo, Date.now()),
+    ]),
+    "service status": "http://127.0.0.1:1",
+  });
+
+  expect(await listNames()).toEqual(["from opencode"]);
+}, 10_000);

@@ -28,8 +28,13 @@ const nearestCheckout = (folder: string): string | undefined => {
  * nested repositories often live inside a main checkout that also contains the path. A folder that
  * is gone has none, or the search would climb out of a deleted worktree into that checkout.
  */
-export const checkoutOf = (cwd: string) =>
-  existsSync(cwd) ? nearestCheckout(realpathSync(cwd)) : undefined;
+export const checkoutOf = (cwd: string): string | undefined => {
+  try {
+    return nearestCheckout(realpathSync(cwd));
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * One session as an agent describes it, or none when its folder is not in a checkout. The name is

@@ -1,6 +1,7 @@
 import { Option, Schema } from "effect";
 
 import { describeSession } from "./model";
+import type { Session } from "./model";
 
 // Long enough that a worktree left for a week keeps its name, short enough that a folder used once
 // Does not carry an old one forever.
@@ -33,12 +34,22 @@ export const parseActiveIds = (output: string) =>
     onSome: ({ data }) => Object.keys(data),
   });
 
-/** Whether a list of pending requests holds one. */
+/** Whether a list of pending requests holds one, or nothing when the reply cannot be read. */
 export const hasPending = (output: string) =>
-  Option.match(decodeList(output), {
-    onNone: () => false,
-    onSome: ({ data }) => data.length > 0,
-  });
+  Option.getOrUndefined(
+    Option.map(decodeList(output), ({ data }) => data.length > 0)
+  );
+
+/** What a running session is doing. A check that failed leaves it unknown, never busy. */
+export const runningState = (
+  pending: readonly (boolean | undefined)[]
+): Session["state"] => {
+  if (pending.includes(true)) {
+    return "waiting";
+  }
+
+  return pending.includes(undefined) ? undefined : "busy";
+};
 
 /**
  * Sessions from `/api/session`: the running ones, and the ones used in the last two weeks. A
@@ -47,10 +58,13 @@ export const hasPending = (output: string) =>
 export const parseOpencodeSessions = (
   output: string,
   {
-    active,
     now,
-    waiting,
-  }: { active: readonly string[]; now: number; waiting: readonly string[] }
+    running,
+  }: {
+    now: number;
+    /** The running sessions' ids, subagents included, each with its state. */
+    running: readonly (readonly [id: string, state: Session["state"]])[];
+  }
 ) => {
   const entries = Option.match(decodeList(output), {
     onNone: () => [],
@@ -66,26 +80,30 @@ export const parseOpencodeSessions = (
     return parent === undefined ? id : topLevel(parent);
   };
 
-  const busyIds = new Set(active.map(topLevel));
-  const waitingIds = new Set(waiting.map(topLevel));
+  const statesById = Map.groupBy(running, ([id]) => topLevel(id));
 
   return entries.flatMap(({ id, location, parentID, time, title }) => {
-    const running = busyIds.has(id);
+    const states = statesById.get(id)?.map(([, state]) => state);
 
     // A stored session with no title would name nothing.
     const named = title !== undefined && now - time.updated <= STORED_MS;
 
-    if (parentID !== undefined || !(running || named)) {
+    if (parentID !== undefined || (states === undefined && !named)) {
       return [];
     }
-
-    const runningState = waitingIds.has(id) ? "waiting" : "busy";
 
     return describeSession({
       cwd: location.directory,
       name: title,
-      open: running,
-      state: running ? runningState : undefined,
+      open: states !== undefined,
+      state:
+        states === undefined
+          ? undefined
+          : runningState(
+              states.map((state) =>
+                state === undefined ? undefined : state === "waiting"
+              )
+            ),
       timestamp: time.updated,
     });
   });

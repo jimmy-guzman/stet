@@ -46,13 +46,14 @@ const transcriptOf = (sessionId: string) => {
 };
 
 /**
- * The linked worktree of `main` a session last worked in. Claude reports the folder a session
- * started in, and a session started in the main checkout often makes a worktree and works there, so
- * the reported folder alone names the wrong row. The transcript's format is internal to Claude Code:
- * this reads one field of it, and without that field the reported folder stands.
+ * The linked worktree a session last worked in, of the main checkout with this git dir. Claude
+ * reports the folder a session started in, and a session started in the main checkout often makes a
+ * worktree and works there, so the reported folder alone names the wrong row. The transcript's
+ * format is internal to Claude Code: this reads one field of it, and without that field the reported
+ * folder stands.
  */
-const lastWorktree = async (sessionId: string, main: string) => {
-  const linkedGitDirs = nodePath.join(main, ".git", "worktrees");
+const lastWorktree = async (sessionId: string, mainGitDir: string) => {
+  const linkedGitDirs = nodePath.join(mainGitDir, "worktrees");
 
   const transcript = existsSync(linkedGitDirs)
     ? transcriptOf(sessionId)
@@ -101,18 +102,15 @@ const lastWorktree = async (sessionId: string, main: string) => {
 
 const workFolder = async (cwd: string, sessionId: string | undefined) => {
   const reported = checkoutOf(cwd);
+  const gitDir = reported === undefined ? undefined : gitDirOf(reported);
 
-  // Only a main checkout has its git dir inside it. A session started in a worktree belongs there.
-  if (
-    sessionId === undefined ||
-    reported === undefined ||
-    gitDirOf(reported) !== nodePath.join(reported, ".git")
-  ) {
+  if (sessionId === undefined || gitDir === undefined) {
     return cwd;
   }
 
   try {
-    return (await lastWorktree(sessionId, reported)) ?? cwd;
+    // A linked worktree's git dir holds no worktrees, so a session started in one stays there.
+    return (await lastWorktree(sessionId, gitDir)) ?? cwd;
   } catch {
     return cwd;
   }

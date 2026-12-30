@@ -3376,15 +3376,25 @@ const createState = () => {
     }
   };
 
+  // Reopening the picker reads the sessions again while an earlier read may still be running, so
+  // Only the latest one may land.
+  let sessionsRead = 0;
+
+  onReset(() => {
+    sessionsRead += 1;
+  });
+
   const refreshAgentSessions = async () => {
-    const epoch = resetEpoch;
+    sessionsRead += 1;
+
+    const read = sessionsRead;
 
     try {
       const sessions = await runtime.runPromise(
         Sessions.use(({ list }) => list)
       );
 
-      if (epoch === resetEpoch) {
+      if (read === sessionsRead) {
         // The filter matches names too, so their arrival can add or drop rows above the
         // Highlighted one: keep the highlight on its item, or enter switches to a neighbor.
         const index = worktreeComboboxIndex();

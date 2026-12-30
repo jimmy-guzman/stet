@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.13.6](https://github.com/jimmy-guzman/stet/compare/stet-v0.13.5...stet-v0.13.6) (2026-12-30)
+
+
+### Features
+
+* **viewer:** ✨ preview Markdown files with p ([#429](https://github.com/jimmy-guzman/stet/issues/429)) ([0fc4428](https://github.com/jimmy-guzman/stet/commit/0fc4428544bc7b5504b2ebbaa23e00e300d5d80f))
+* **worktrees:** ✨ name codex sessions in the worktree picker ([#436](https://github.com/jimmy-guzman/stet/issues/436)) ([2775b05](https://github.com/jimmy-guzman/stet/commit/2775b0549680b378b963faea833148268c22e652))
+* **worktrees:** ✨ name open sessions in the repos tab ([#437](https://github.com/jimmy-guzman/stet/issues/437)) ([557ea10](https://github.com/jimmy-guzman/stet/commit/557ea102a6696f8fa83721a3463ea010f431dcad))
+* **worktrees:** ✨ name the agent session in each worktree ([#435](https://github.com/jimmy-guzman/stet/issues/435)) ([7edca80](https://github.com/jimmy-guzman/stet/commit/7edca80c46a9854f6433952f7ea8174ba29d7369))
+
+
+### Bug Fixes
+
+* **deps:** 🐛 bump effect, trees, fumadocs & lint tooling ([#432](https://github.com/jimmy-guzman/stet/issues/432)) ([ee4ecff](https://github.com/jimmy-guzman/stet/commit/ee4ecff51e33930266714d08023549a03c062f9a))
+* **tui:** 🐛 drop stet from the terminal title ([#438](https://github.com/jimmy-guzman/stet/issues/438)) ([32a70c2](https://github.com/jimmy-guzman/stet/commit/32a70c21e7070dd0a66c9cf6a4c2d3959fe75474))
+* **worktrees:** 🐛 open the latest edit on a switch ([#433](https://github.com/jimmy-guzman/stet/issues/433)) ([2decb86](https://github.com/jimmy-guzman/stet/commit/2decb86cca31d2064e5789c9baafb64ce4c46a3f))
+
 ## [0.13.5](https://github.com/jimmy-guzman/stet/compare/stet-v0.13.4...stet-v0.13.5) (2026-12-19)
 
 

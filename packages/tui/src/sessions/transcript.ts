@@ -1,9 +1,9 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import nodePath from "node:path";
 
 import { Option } from "effect";
 
-import { gitDirOf } from "@/git/worktree";
+import { gitDirOf, isLinkedGitDir } from "@/git/worktree";
 
 import { checkoutOf } from "./model";
 
@@ -101,13 +101,14 @@ export const workFolder = async (cwd: string, transcript: Transcript) => {
   const reported = checkoutOf(cwd);
   const gitDir = reported === undefined ? undefined : gitDirOf(reported);
 
-  // Only a linked worktree's git dir has this file, and a session started in one stays there.
-  if (gitDir === undefined || existsSync(nodePath.join(gitDir, "commondir"))) {
+  // A session started in a linked worktree stays there.
+  if (gitDir === undefined || isLinkedGitDir(gitDir)) {
     return cwd;
   }
 
   try {
-    return (await lastWorktree(gitDir, transcript)) ?? cwd;
+    // Linked worktrees name the real git dir, which a main checkout's `.git` may only link to.
+    return (await lastWorktree(realpathSync(gitDir), transcript)) ?? cwd;
   } catch {
     return cwd;
   }

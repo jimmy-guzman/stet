@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 
 import { runtime } from "@/runtime";
 import { readClaudeSessions } from "@/sessions/claude";
 import { readCodexSessions } from "@/sessions/codex";
-import { sessionsByRoot } from "@/sessions/model";
+import { sessionsByRepo, sessionsByRoot } from "@/sessions/model";
 import { parseOpencodeSessions } from "@/sessions/opencode";
 import { Sessions } from "@/sessions/service";
 
@@ -582,4 +582,137 @@ test("codex's own variables pick the database, then the home folder does", () =>
     codexNamesWith({ CODEX_HOME, CODEX_SQLITE_HOME: "", HOME }),
     codexNamesWith({ CODEX_HOME: "", CODEX_SQLITE_HOME: "", HOME }),
   ]).toEqual(["sqlite home", "codex home", "default"]);
+});
+
+const namesByRepo = (
+  sessions: readonly (readonly [
+    name: string,
+    root: string,
+    timestamp: number,
+    state?: "busy" | "waiting",
+  ])[],
+  repos: readonly string[]
+) =>
+  [
+    ...sessionsByRepo(
+      sessions.map(([name, root, timestamp, state]) => ({
+        name,
+        open: true,
+        root,
+        state,
+        timestamp,
+      })),
+      repos
+    ),
+  ].map(([repo, found]) => [repo, found.map(({ name }) => name)]);
+
+test("a repository's row speaks for the sessions in all its worktrees", () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const other = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const unlisted = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const linked = path.join(repo, ".wt");
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
+
+  expect(
+    namesByRepo(
+      [
+        ["in main", repo, 3],
+        ["busy", repo, 2, "busy"],
+        ["in linked", linked, 1, "waiting"],
+        ["in other", other, 1],
+        ["in unlisted", unlisted, 1],
+      ],
+      [repo, other]
+    )
+  ).toEqual([
+    [repo, ["in linked", "busy", "in main"]],
+    [other, ["in other"]],
+  ]);
+});
+
+test("a worktree with a repository row of its own keeps its sessions there", () => {
+  const home = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const repo = path.join(home, "repo");
+  const beside = path.join(home, "repo-side");
+  const hidden = path.join(home, ".hidden");
+  // Its git dir sits elsewhere, so the main checkout cannot be read off the shared dir's path.
+  runGit(home, [
+    "clone",
+    "-q",
+    "--separate-git-dir",
+    path.join(home, "gd"),
+    home,
+    repo,
+  ]);
+  runGit(repo, ["worktree", "add", "-b", "side", beside]);
+  runGit(repo, ["worktree", "add", "-b", "hidden", hidden]);
+
+  expect(
+    namesByRepo(
+      [
+        ["beside", beside, 2],
+        ["hidden", hidden, 1],
+      ],
+      [repo, beside]
+    )
+  ).toEqual([
+    [beside, ["beside"]],
+    [repo, ["hidden"]],
+  ]);
+});
+
+test("without a main checkout, the row around a session's worktree speaks for it", () => {
+  const home = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const bare = path.join(home, "api.git");
+  const first = path.join(home, "api");
+  const second = path.join(home, "api-next");
+  const nested = path.join(second, ".wt");
+  const outside = path.join(home, ".outside");
+  runGit(home, ["clone", "-q", "--bare", home, bare]);
+
+  for (const [branch, folder] of [
+    ["first", first],
+    ["second", second],
+    ["nested", nested],
+    ["outside", outside],
+  ] as const) {
+    runGit(bare, ["worktree", "add", "-q", "-b", branch, folder]);
+  }
+
+  expect(
+    namesByRepo(
+      [
+        ["nested", nested, 2],
+        ["outside", outside, 1],
+      ],
+      [first, second]
+    )
+  ).toEqual([
+    [second, ["nested"]],
+    [first, ["outside"]],
+  ]);
+});
+
+test("a symlinked git dir still ties a repository to its worktrees", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const linked = path.join(repo, ".wt");
+  renameSync(path.join(repo, ".git"), path.join(repo, "real-git"));
+  symlinkSync(path.join(repo, "real-git"), path.join(repo, ".git"));
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
+
+  expect(namesByRepo([["in linked", linked, 1]], [repo])).toEqual([
+    [repo, ["in linked"]],
+  ]);
+  expect(await rootAfter(repo, [linked, repo])).toBe(linked);
+});
+
+test("a stored session names no repository", () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+
+  expect(
+    sessionsByRepo(
+      [{ ...session("stored", 1, undefined, false), root: repo }],
+      [repo]
+    )
+  ).toEqual(new Map());
 });

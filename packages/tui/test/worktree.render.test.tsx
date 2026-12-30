@@ -17,6 +17,7 @@ import {
   runGit,
   seedState,
   setClaudeSessions,
+  setCodexThreads,
 } from "./helpers";
 
 describe("worktree picker", () => {
@@ -791,6 +792,73 @@ describe("worktree picker", () => {
       expect(
         row.split("\n").find((line) => line.includes("sibling-repo"))
       ).toContain("1h");
+    } finally {
+      renderer.destroy();
+    }
+  }, 20_000);
+
+  test("a repository names the open session in one of its worktrees, and filters by it", async () => {
+    const home = createFixtureRepo("stet-picker-names-", { "x.txt": "x\n" });
+
+    for (const name of ["working-repo", "quiet-repo"]) {
+      const repo = path.join(home, name);
+      mkdirSync(repo);
+      runGit(repo, ["init"]);
+      runGit(repo, ["commit", "--allow-empty", "-m", "init"]);
+    }
+
+    const linked = path.join(home, "working-repo", ".wt");
+    runGit(path.join(home, "working-repo"), [
+      "worktree",
+      "add",
+      "-b",
+      "side",
+      linked,
+    ]);
+    setClaudeSessions([
+      { cwd: linked, name: "Fix the wrap", startedAt: 1, status: "waiting" },
+      { cwd: linked, name: "Older one", startedAt: 0 },
+    ]);
+    setCodexThreads([
+      {
+        cwd: path.join(home, "quiet-repo"),
+        name: "Closed last week",
+        updatedAt: Date.now(),
+      },
+    ]);
+
+    // Folder mode has no worktrees, so the picker opens on the repos tab.
+    batch(() => {
+      state.setFolderMode(true);
+      state.setGitModel((model) => ({ ...model, repoRoot: home }));
+      state.setRepoRoot(home);
+      state.setRepoRoots([home]);
+    });
+
+    const { renderer, renderOnce, captureCharFrame, mockInput } =
+      await testRender(() => <App />, { height: 30, width: 120 });
+
+    const settleUntil = makeSettleUntil({ captureCharFrame, renderOnce });
+
+    try {
+      await settleUntil("app chrome", (frame) => frame.includes("q quit"));
+      mockInput.pressKey("w");
+
+      const frame = await settleUntil("session name", (candidate) =>
+        candidate.includes("Fix the wrap")
+      );
+
+      expect(frame).toMatch(/working-repo +Fix the wrap \+1 +waiting/u);
+      expect(frame).toContain("quiet-repo");
+      expect(frame).not.toContain("Closed last week");
+
+      await mockInput.typeText("the wrap");
+      await settleUntil(
+        "one match",
+        (candidate) => !candidate.includes("quiet-repo")
+      );
+
+      expect(captureCharFrame()).toContain("working-repo");
     } finally {
       renderer.destroy();
     }

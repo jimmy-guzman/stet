@@ -66,7 +66,7 @@ const flexibleCells = () =>
     state.overlayWidth() - CHROME_CELLS - MARKER_CELLS - GAP - AGE_CELLS
   );
 
-// How many more sessions are open in a worktree than the one its row names.
+// How many more sessions are open than the one a row names.
 const othersText = (sessions: readonly Session[]) =>
   sessions.length > 1 ? `+${sessions.length - 1}` : "";
 
@@ -78,20 +78,19 @@ const othersCells = (sessions: readonly Session[]) => {
 };
 
 // How a row that names a session splits its cells. The label is as wide as the widest one of those
-// Rows, up to half, so the names line up. A row with no session keeps every cell for its branch, and
-// So does every row when the picker is too narrow to say anything useful. Measured over every
-// Worktree rather than the filtered rows, so typing never moves a column.
+// Rows, up to half, so the names line up. A row with no session keeps every cell for its label, and
+// So does every row when the picker is too narrow to say anything useful. Measured over every row of
+// The tab rather than the filtered ones, so typing never moves a column.
 const sessionColumns = () => {
-  const named = (state.worktrees() ?? []).filter((worktree) =>
-    state.agentSessions().has(worktree.path)
-  );
+  const named = (state.pickerItems() ?? [])
+    .map((item) => ({ item, sessions: state.pickerItemSessions(item) }))
+    .filter(({ sessions }) => sessions.length > 0);
 
   const shared = flexibleCells() - STATE_CELLS - GAP * 2;
 
   const widest = Math.max(
     LABEL_MIN,
-    ...named.map((worktree) => {
-      const item = { kind: "worktree", worktree } as const;
+    ...named.map(({ item }) => {
       const badges = badgesOf(item);
 
       return Bun.stringWidth(
@@ -105,9 +104,7 @@ const sessionColumns = () => {
 
   const widestOthers = Math.max(
     0,
-    ...named.map((worktree) =>
-      othersCells(state.agentSessions().get(worktree.path) ?? [])
-    )
+    ...named.map(({ sessions }) => othersCells(sessions))
   );
 
   return session - widestOthers < SESSION_MIN ? undefined : { label, session };
@@ -309,10 +306,7 @@ export const WorktreeCombobox = () => {
 
                 const badges = () => badgesOf(item());
 
-                const sessions = () =>
-                  item().kind === "worktree"
-                    ? (state.agentSessions().get(path()) ?? [])
-                    : [];
+                const sessions = () => state.pickerItemSessions(item());
 
                 const lead = () => sessions()[0];
 

@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import nodePath from "node:path";
 
 import { fileMtime } from "./model";
@@ -166,6 +166,36 @@ export const gitDirOf = (worktreePath: string): string | undefined => {
     return pointer.startsWith("gitdir: ")
       ? nodePath.resolve(worktreePath, pointer.slice("gitdir: ".length))
       : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Whether a git dir belongs to a linked worktree: only those name the dir they share. */
+export const isLinkedGitDir = (gitDir: string) =>
+  existsSync(`${gitDir}/commondir`);
+
+/**
+ * The git dir a checkout shares with every other worktree of its repository: its own in the main
+ * checkout, and in a linked one the dir `commondir` names, relative to the worktree's own. A real
+ * path, so two checkouts compare equal when the main one's `.git` is a symlink.
+ */
+export const commonDirOf = (worktreePath: string): string | undefined => {
+  const gitDir = gitDirOf(worktreePath);
+
+  if (gitDir === undefined) {
+    return undefined;
+  }
+
+  try {
+    return realpathSync(
+      isLinkedGitDir(gitDir)
+        ? nodePath.resolve(
+            gitDir,
+            readFileSync(`${gitDir}/commondir`, "utf-8").trim()
+          )
+        : gitDir
+    );
   } catch {
     return undefined;
   }

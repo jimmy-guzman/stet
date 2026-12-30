@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import nodePath from "node:path";
 
 import { Option } from "effect";
@@ -107,8 +107,7 @@ export const workFolder = async (cwd: string, transcript: Transcript) => {
   }
 
   try {
-    // Linked worktrees name the real git dir, which a main checkout's `.git` may only link to.
-    return (await lastWorktree(realpathSync(gitDir), transcript)) ?? cwd;
+    return (await lastWorktree(gitDir, transcript)) ?? cwd;
   } catch {
     return cwd;
   }

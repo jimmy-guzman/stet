@@ -706,6 +706,29 @@ test("a symlinked git dir still ties a repository to its worktrees", async () =>
   expect(await rootAfter(repo, [linked, repo])).toBe(linked);
 });
 
+test("a linked worktree whose own .git is a symlink still belongs to its repository", async () => {
+  const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
+  const linked = path.join(repo, "side");
+  runGit(repo, ["worktree", "add", "-b", "side", linked]);
+  rmSync(path.join(linked, ".git"));
+  symlinkSync(
+    path.join(repo, ".git", "worktrees", "side"),
+    path.join(linked, ".git")
+  );
+
+  // Git reads this layout, so a session can work in it.
+  expect(
+    execFileSync("git", ["branch", "--show-current"], {
+      cwd: linked,
+      encoding: "utf-8",
+    }).trim()
+  ).toBe("side");
+  expect(namesByRepo([["in linked", linked, 1]], [repo])).toEqual([
+    [repo, ["in linked"]],
+  ]);
+  expect(await rootAfter(repo, [linked, repo])).toBe(linked);
+});
+
 test("a stored session names no repository", () => {
   const repo = createFixtureRepo("stet-sessions-", { "a.ts": "a\n" });
 

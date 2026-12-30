@@ -60,7 +60,7 @@ import type { ActivityEventKind, ActivityLog } from "./git/activity";
 import type { Commit } from "./git/log";
 import { changedPathsDiffer, isNestedRepo, mergeChanged } from "./git/model";
 import type { ChangedFile, GitModel } from "./git/model";
-import { discoverRepos, orderRepos } from "./git/repos";
+import { discoverRepos, orderRepos, pickerItemPath } from "./git/repos";
 import type { PickerItem } from "./git/repos";
 import { filterPathspecs } from "./git/search";
 import type { SearchMatch } from "./git/search";
@@ -84,6 +84,9 @@ import {
 import type { Dock, LayoutInput } from "./layout/regions";
 import type { LogLevel } from "./log/levels";
 import { runtime } from "./runtime";
+import { sessionsByRoot } from "./sessions/model";
+import type { Session } from "./sessions/model";
+import { Sessions } from "./sessions/service";
 import {
   buildStatusBarModel,
   clearAlertSource,
@@ -714,6 +717,12 @@ const createState = () => {
     Map<string, WorktreeSummary>
   >(new Map());
 
+  // The agent sessions that name each checkout, read each time the picker opens. They only label a row:
+  // Which worktree is active stays git's answer, since a session can edit outside its own folder.
+  const [agentSessions, setAgentSessions] = tracked<Map<string, Session[]>>(
+    new Map()
+  );
+
   const [helpDialogOpen, setHelpDialogOpen] = tracked(false);
   const [helpView, setHelpView] = tracked<"keys" | "marks">("keys");
   const [quitConfirmOpen, setQuitConfirmOpen] = tracked(false);
@@ -1124,6 +1133,10 @@ const createState = () => {
           isSubsequence(
             query,
             `${worktreeLabel(worktree)} ${tails.get(worktree.path) ?? ""}`.toLowerCase()
+          ) ||
+          // A substring: a session name is a sentence, which most short queries are a subsequence of.
+          (agentSessions().get(worktree.path) ?? []).some((session) =>
+            session.name.toLowerCase().includes(query)
           )
       )
       .map((worktree): PickerItem => ({ kind: "worktree", worktree }))
@@ -3363,6 +3376,53 @@ const createState = () => {
     }
   };
 
+  // Reopening the picker reads the sessions again while an earlier read may still be running, so
+  // Only the latest one may land.
+  let sessionsRead = 0;
+
+  onReset(() => {
+    sessionsRead += 1;
+  });
+
+  const refreshAgentSessions = async () => {
+    sessionsRead += 1;
+
+    const read = sessionsRead;
+
+    try {
+      const sessions = await runtime.runPromise(
+        Sessions.use(({ list }) => list)
+      );
+
+      if (read === sessionsRead) {
+        // The filter matches names too, so their arrival can add or drop rows above the
+        // Highlighted one: keep the highlight on its item, or enter switches to a neighbor.
+        const index = worktreeComboboxIndex();
+        const highlighted = worktreeComboboxResults()?.[index];
+
+        batch(() => {
+          setAgentSessions(sessionsByRoot(sessions));
+
+          const results = worktreeComboboxResults() ?? [];
+
+          const moved = results.findIndex(
+            (item) =>
+              highlighted !== undefined &&
+              pickerItemPath(item) === pickerItemPath(highlighted)
+          );
+
+          setWorktreeComboboxIndex(
+            moved === -1
+              ? Math.max(0, Math.min(index, results.length - 1))
+              : moved
+          );
+        });
+      }
+    } catch {
+      // `list` has no failure of its own; an interrupted read keeps the previous labels.
+    }
+  };
+
   const openWorktreePicker = () => {
     // A Git session's root lands with the startup load, which seeds the launch repository without
     // Checking for a switch, so no switch may start before it; folder mode seeds its root up front.
@@ -3398,6 +3458,7 @@ const createState = () => {
     }
 
     loadWorktrees(gitModel().repoRoot);
+    void refreshAgentSessions();
   };
 
   const loadWorktrees = (root: string) => {
@@ -4601,6 +4662,7 @@ const createState = () => {
     plainReopen,
     setPlainReopen,
     activityLog,
+    agentSessions,
     availableUpdate,
     browsingOverlayOpen,
     canGoBack,

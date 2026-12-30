@@ -7,6 +7,7 @@ import { recencyFraction } from "@/git/activity";
 import { pickerItemPath, repoActivityAt } from "@/git/repos";
 import type { PickerItem } from "@/git/repos";
 import { WORKTREE_ACTIVE_MS } from "@/git/worktree";
+import type { Session } from "@/sessions/model";
 import { state } from "@/state";
 import { theme } from "@/theme/context";
 import { worktreeLabel } from "@/ui-helpers";
@@ -27,6 +28,12 @@ const AGE_CELLS = 4;
 const GAP = 2;
 const LABEL_MIN = 8;
 
+// `waiting` is the widest state.
+const STATE_CELLS = 7;
+
+// Below this a session name is cut to a word or two, which says less than the branch it squeezes.
+const SESSION_MIN = 12;
+
 // The overlay's border takes two cells and each row's own padding takes two more, so the columns
 // Have four fewer than `overlayWidth`. Budgeting against the padding alone overruns the row by
 // Exactly the border, and the renderer silently clips the overrun off the right edge.
@@ -37,12 +44,74 @@ const repoRoot = () => state.gitModel().repoRoot;
 const highlighted = () =>
   state.worktreeComboboxResults()?.[state.worktreeComboboxIndex()];
 
-// The label takes every cell the fixed columns leave, so a branch name stops truncating.
-const labelCells = () =>
+const badgesOf = (item: PickerItem) =>
+  item.kind === "repo"
+    ? ""
+    : [
+        item.worktree.locked ? "locked" : "",
+        item.worktree.prunable ? "prunable" : "",
+      ]
+        .filter((badge) => badge !== "")
+        .join(" ");
+
+const itemLabel = (item: PickerItem) =>
+  item.kind === "worktree"
+    ? worktreeLabel(item.worktree)
+    : nodePath.basename(item.path);
+
+// What the marker and the age leave of a row.
+const flexibleCells = () =>
   Math.max(
     LABEL_MIN,
     state.overlayWidth() - CHROME_CELLS - MARKER_CELLS - GAP - AGE_CELLS
   );
+
+// How many more sessions are open in a worktree than the one its row names.
+const othersText = (sessions: readonly Session[]) =>
+  sessions.length > 1 ? `+${sessions.length - 1}` : "";
+
+// The cells that count takes from the name beside it, with the space between them.
+const othersCells = (sessions: readonly Session[]) => {
+  const others = othersText(sessions);
+
+  return others === "" ? 0 : others.length + 1;
+};
+
+// How a row that names a session splits its cells. The label is as wide as the widest one of those
+// Rows, up to half, so the names line up. A row with no session keeps every cell for its branch, and
+// So does every row when the picker is too narrow to say anything useful. Measured over every
+// Worktree rather than the filtered rows, so typing never moves a column.
+const sessionColumns = () => {
+  const named = (state.worktrees() ?? []).filter((worktree) =>
+    state.agentSessions().has(worktree.path)
+  );
+
+  const shared = flexibleCells() - STATE_CELLS - GAP * 2;
+
+  const widest = Math.max(
+    LABEL_MIN,
+    ...named.map((worktree) => {
+      const item = { kind: "worktree", worktree } as const;
+      const badges = badgesOf(item);
+
+      return Bun.stringWidth(
+        badges === "" ? itemLabel(item) : `${itemLabel(item)} ${badges}`
+      );
+    })
+  );
+
+  const label = Math.min(widest, Math.max(LABEL_MIN, Math.floor(shared / 2)));
+  const session = shared - label;
+
+  const widestOthers = Math.max(
+    0,
+    ...named.map((worktree) =>
+      othersCells(state.agentSessions().get(worktree.path) ?? [])
+    )
+  );
+
+  return session - widestOthers < SESSION_MIN ? undefined : { label, session };
+};
 
 // The path is one line for the highlighted worktree, not a column on every row: the worktrees of a
 // Repo share a long prefix, so a per-row path left-truncated to a fixed width slices that shared
@@ -107,11 +176,6 @@ const onInput = (value: string) => {
   });
 };
 
-const itemLabel = (item: PickerItem) =>
-  item.kind === "worktree"
-    ? worktreeLabel(item.worktree)
-    : nodePath.basename(item.path);
-
 const switchTo = (item: PickerItem) => {
   void state.switchRoot(pickerItemPath(item), { label: itemLabel(item) });
 };
@@ -129,6 +193,7 @@ const onSubmit = () => {
 export const WorktreeCombobox = () => {
   let worktreeComboboxRef: ScrollBoxRenderable | undefined;
   const bar = scrollboxBar();
+  const columns = createMemo(sessionColumns);
 
   createEffect(() => {
     worktreeComboboxRef?.scrollChildIntoView(
@@ -242,18 +307,22 @@ export const WorktreeCombobox = () => {
 
                 const current = () => path() === repoRoot();
 
-                const badges = () => {
-                  const row = item();
+                const badges = () => badgesOf(item());
 
-                  return row.kind === "repo"
-                    ? ""
-                    : [
-                        row.worktree.locked ? "locked" : "",
-                        row.worktree.prunable ? "prunable" : "",
-                      ]
-                        .filter((badge) => badge !== "")
-                        .join(" ");
-                };
+                const sessions = () =>
+                  item().kind === "worktree"
+                    ? (state.agentSessions().get(path()) ?? [])
+                    : [];
+
+                const lead = () => sessions()[0];
+
+                const sessionCells = () =>
+                  lead() === undefined ? 0 : (columns()?.session ?? 0);
+
+                const labelCells = () =>
+                  sessionCells() === 0
+                    ? flexibleCells()
+                    : (columns()?.label ?? flexibleCells());
 
                 const nameFg = () =>
                   index === state.worktreeComboboxIndex()
@@ -322,6 +391,61 @@ export const WorktreeCombobox = () => {
                         </text>
                       </Show>
                     </box>
+                    <Show when={sessionCells() > 0}>
+                      <box
+                        width={sessionCells()}
+                        marginLeft={GAP}
+                        flexShrink={0}
+                        flexDirection="row"
+                      >
+                        <Show when={lead()}>
+                          {(session) => (
+                            <text
+                              selectable={false}
+                              wrapMode="none"
+                              fg={theme.colors.text.secondary}
+                            >
+                              {truncate(
+                                session().name,
+                                sessionCells() - othersCells(sessions())
+                              )}
+                            </text>
+                          )}
+                        </Show>
+                        <Show when={sessions().length > 1}>
+                          <text
+                            selectable={false}
+                            wrapMode="none"
+                            marginLeft={1}
+                            fg={theme.colors.text.muted}
+                          >
+                            {othersText(sessions())}
+                          </text>
+                        </Show>
+                      </box>
+                      <box
+                        width={STATE_CELLS}
+                        marginLeft={GAP}
+                        flexShrink={0}
+                        flexDirection="row"
+                      >
+                        <Show when={lead()?.state}>
+                          {(sessionState) => (
+                            <text
+                              selectable={false}
+                              wrapMode="none"
+                              fg={
+                                sessionState() === "waiting"
+                                  ? theme.colors.severity.warning
+                                  : theme.colors.text.secondary
+                              }
+                            >
+                              {sessionState()}
+                            </text>
+                          )}
+                        </Show>
+                      </box>
+                    </Show>
                     <box
                       width={AGE_CELLS}
                       marginLeft={GAP}

@@ -1,7 +1,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -349,6 +351,102 @@ export const makeHoldFor =
       check(captureCharFrame());
     }
   };
+
+const agentsDir = realpathSync(
+  mkdtempSync(path.join(tmpdir(), "stet-agents-"))
+);
+
+const claudeOutput = path.join(agentsDir, "claude-output");
+const claudeHold = path.join(agentsDir, "claude-hold");
+const claudeHeld = path.join(agentsDir, "claude-held");
+const opencodeReplies = path.join(agentsDir, "opencode-replies");
+const opencodeLog = path.join(agentsDir, "opencode-log");
+
+/**
+ * Put stand-ins for the agents' commands first on `PATH` for the whole run, so no test reads the
+ * developer's own sessions. They are real executables, so tests cross the same process boundary the
+ * app does.
+ */
+export const installFakeAgents = () => {
+  writeFileSync(
+    path.join(agentsDir, "claude"),
+    `#!/bin/sh\n[ "$*" = "agents --json" ] || exit 1\noutput=$(cat "${claudeOutput}")\nif mv "${claudeHold}" "${claudeHeld}" 2>/dev/null; then while [ -e "${claudeHeld}" ]; do sleep 0.02; done; fi\nprintf '%s' "$output"\n`,
+    { mode: 0o755 }
+  );
+
+  // Each reply is a file named for its arguments, so an unexpected command fails as a real one does.
+  writeFileSync(
+    path.join(agentsDir, "opencode"),
+    `#!/bin/sh\necho "$*" >> "${opencodeLog}"\nexec cat "${opencodeReplies}/$(echo "$*" | tr '/?&= ' '_____')"\n`,
+    { mode: 0o755 }
+  );
+
+  Bun.env.CLAUDE_CONFIG_DIR = agentsDir;
+  Bun.env.PATH = `${agentsDir}${path.delimiter}${Bun.env.PATH ?? ""}`;
+};
+
+/** What `claude agents --json` prints, verbatim. */
+export const setClaudeOutput = (output: string) => {
+  writeFileSync(claudeOutput, output);
+};
+
+/** Hold the next `claude` run, with the output it was started with, until released. */
+export const holdClaude = (held: boolean) => {
+  if (held) {
+    writeFileSync(claudeHold, "");
+  } else {
+    rmSync(claudeHold, { force: true });
+    rmSync(claudeHeld, { force: true });
+  }
+};
+
+/** Whether a `claude` run is being held. */
+export const claudeIsHeld = () => existsSync(claudeHeld);
+
+export const setClaudeSessions = (
+  sessions: readonly Record<string, number | string>[]
+) => {
+  setClaudeOutput(JSON.stringify(sessions));
+};
+
+/** The folders a Claude session worked in, in order, as its transcript records them. */
+export const setClaudeTranscript = (
+  sessionId: string,
+  folders: readonly string[]
+) => {
+  const project = path.join(agentsDir, "projects", "a-project");
+  mkdirSync(project, { recursive: true });
+  writeFileSync(
+    path.join(project, `${sessionId}.jsonl`),
+    folders
+      .map((cwd) => `${JSON.stringify({ cwd, type: "user" })}\n{"type":"x"}\n`)
+      .join("")
+  );
+};
+
+/** What the `opencode` command answers, by its arguments. Any other arguments fail. */
+export const setOpencodeReplies = (replies: Record<string, string>) => {
+  rmSync(opencodeReplies, { force: true, recursive: true });
+  mkdirSync(opencodeReplies);
+  writeFileSync(opencodeLog, "");
+
+  for (const [command, output] of Object.entries(replies)) {
+    writeFileSync(
+      path.join(opencodeReplies, command.replaceAll(/[/?&= ]/gu, "_")),
+      output
+    );
+  }
+};
+
+/** The `opencode` commands run since the replies were last set. */
+export const opencodeCommands = () =>
+  readFileSync(opencodeLog, "utf-8")
+    .split("\n")
+    .filter((line) => line !== "");
+
+export const removeFakeAgents = () => {
+  rmSync(agentsDir, { force: true, recursive: true });
+};
 
 /** Take over the clipboard for one test: every copied text, in order. The preload clears it. */
 export const recordClipboard = () => {

@@ -15,7 +15,7 @@ To start in a scope from the command line, run `stet --staged` or `stet --unstag
 
 A Git worktree is an extra checkout in its own folder. Press `w` to change to a different worktree without leaving stet. The list puts the most recently touched worktree first, so the worktree that an agent works in is at the top. Each row shows its age (`now`, `5m`, `3h`).
 
-Type to filter by branch or by the folder name of the worktree. Press `↑`/`↓` to move and `⏎` to switch. The filter ignores the folder path that all worktrees share. That text is the same in each row, so it always matches all rows at once.
+Type to filter by branch, by the folder name of the worktree, or by session name. Press `↑`/`↓` to move and `⏎` to switch. The filter ignores the folder path that all worktrees share. That text is the same in each row, so it always matches all rows at once.
 
 After the switch, the tree, the diffs, and polling use the selected worktree. Below the list, stet shows the full path of the highlighted worktree.
 
@@ -28,6 +28,19 @@ Touched means the newest of three times:
 - The time of the `HEAD` commit
 
 An uncommitted edit, a commit, a checkout, a rebase, and the creation of the worktree all count. Checkouts and rebases count through the reflog, which Git keeps by default. Without a `HEAD` reflog, a checkout to an older commit refreshes the age only if it leaves a changed file. A Git command that changes no file and writes no reflog entry, such as `git status`, does not count. A branch checkout writes an entry and counts, even for the branch you are already on. A commit counts, so a worktree does not drop down the list when an agent finishes its work.
+
+## Session names
+
+A session is one conversation with an agent. If a Claude Code or opencode session works in a worktree, its row shows the session name. The name tells you what the worktree is for. `busy` means that the agent is at work. `waiting` means that it needs an answer from you. No word means that the session is idle or that its state is unknown. `+2` means that two more sessions are open there.
+
+stet reads the names each time you open the list. It never sends anything to an agent.
+
+| Agent | Sessions that stet shows |
+| --- | --- |
+| Claude Code | Open sessions. A session that starts in the main checkout shows on the last linked worktree in its Claude Code transcript. If stet finds none, the session shows on the main checkout. |
+| opencode | Running sessions. If no session is open in a worktree, the newest one from the last 14 days. |
+
+opencode sessions show only while the opencode background server runs. stet does not start it.
 
 ## Switch repositories
 
